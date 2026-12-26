@@ -12,20 +12,20 @@
     "conventions_version": { "$ref": "#/$defs/text" },
     "app": { "$ref": "#/$defs/text" },
     "app_version": { "$ref": "#/$defs/text" },
-    "created_at": { "type": "string", "format": "date-time" },
+    "created_at": { "type": "string", "format": "date-time", "maxLength": 64 },
     "sequence": {
       "type": "object",
       "additionalProperties": false,
       "required": ["key", "product_name", "version", "based_on_version", "status"],
       "properties": {
-        "key": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" },
+        "key": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$(?!\\n)", "maxLength": 64 },
         "product_name": { "$ref": "#/$defs/text" },
         "category": { "$ref": "#/$defs/text" },
         "language": { "enum": ["en", "es"] },
         "version": { "type": "integer", "minimum": 1, "maximum": 1000000 },
         "based_on_version": { "type": ["integer", "null"], "minimum": 1, "maximum": 1000000 },
         "status": { "enum": ["draft", "released"] },
-        "note": { "type": "string" }
+        "note": { "type": "string", "maxLength": 2000 }
       }
     },
     "settings": {
@@ -37,20 +37,21 @@
         "pace_level": { "enum": ["MTM100", "BSI100"] },
         "speed_term": { "enum": ["banded_rpm", "high_speed_factor"] },
         "allowance_form": { "const": "add-on" },
-        "personal_fatigue_percent": { "type": "number", "minimum": 0 },
-        "machine_delay_percent": { "type": "number", "minimum": 0 },
+        "personal_fatigue_percent": { "type": "number", "minimum": 0, "maximum": 100 },
+        "machine_delay_percent": { "type": "number", "minimum": 0, "maximum": 100 },
         "figure_name": { "$ref": "#/$defs/text" }
       }
     },
     "phases": {
       "type": "array",
       "minItems": 1,
+      "maxItems": 100,
       "items": {
         "type": "object",
         "additionalProperties": false,
         "required": ["key", "name"],
         "properties": {
-          "key": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]*$" },
+          "key": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]*$(?!\\n)", "maxLength": 64 },
           "name": { "$ref": "#/$defs/text" }
         }
       }
@@ -70,7 +71,7 @@
         "properties": {
           "item": { "$ref": "#/$defs/text" },
           "unit": { "$ref": "#/$defs/text" },
-          "quantity_per_piece": { "type": "number", "minimum": 0 },
+          "quantity_per_piece": { "type": "number", "minimum": 0, "maximum": 100000 },
           "source": { "$ref": "#/$defs/text" }
         }
       }
@@ -78,13 +79,13 @@
     "flags": { "type": "array", "items": { "$ref": "#/$defs/text" } }
   },
   "$defs": {
-    "text": { "type": "string", "pattern": "\\S" },
+    "text": { "type": "string", "pattern": "\\S", "maxLength": 500 },
     "operation": {
       "type": "object",
       "additionalProperties": false,
       "required": ["op_id", "step", "phase", "operation", "kind", "predecessors", "method", "basic_time_min", "time_basis", "source"],
       "properties": {
-        "op_id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$" },
+        "op_id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$(?!\\n)", "maxLength": 64 },
         "step": { "type": "integer", "minimum": 0, "maximum": 1000000 },
         "phase": { "$ref": "#/$defs/text" },
         "operation": { "$ref": "#/$defs/text" },
@@ -93,14 +94,14 @@
         "stitch_class": { "$ref": "#/$defs/text" },
         "predecessors": { "type": "array", "maxItems": 10000, "items": { "$ref": "#/$defs/text" } },
         "crew_size": { "type": "integer", "minimum": 1, "maximum": 1000 },
-        "difficulty": { "type": "number", "exclusiveMinimum": 0 },
+        "difficulty": { "type": "number", "exclusiveMinimum": 0, "maximum": 10 },
         "method": { "enum": ["timed", "typed", "estimate", "calculator", "MTM-1", "MTM-SD", "MTM-MEK", "MTM-2", "BasicMOST", "MODAPTS", "GSD"] },
         "readings": { "type": "integer", "minimum": 1, "maximum": 10000 },
         "elements": { "type": "integer", "minimum": 1, "maximum": 10000 },
         "checked": { "type": "boolean" },
-        "tmu": { "type": "number", "minimum": 0 },
-        "basic_time_min": { "type": "number", "minimum": 0 },
-        "machine_run_min": { "type": "number", "minimum": 0 },
+        "tmu": { "type": "number", "minimum": 0, "maximum": 100000000 },
+        "basic_time_min": { "type": "number", "minimum": 0, "maximum": 10000 },
+        "machine_run_min": { "type": "number", "minimum": 0, "maximum": 10000 },
         "time_basis": { "enum": ["per_piece", "per_bundle"] },
         "thread": {
           "type": "object",
@@ -111,13 +112,13 @@
               "additionalProperties": false,
               "required": ["value", "unit"],
               "properties": {
-                "value": { "type": "number", "exclusiveMinimum": 0 },
+                "value": { "type": "number", "exclusiveMinimum": 0, "maximum": 100000 },
                 "unit": { "enum": ["in", "cm", "mm", "m", "yd"] }
               }
             },
             "count_per_piece": { "type": "integer", "minimum": 1, "maximum": 10000 },
-            "spi": { "type": "number", "exclusiveMinimum": 0 },
-            "thickness_mm": { "type": "number", "exclusiveMinimum": 0 },
+            "spi": { "type": "number", "exclusiveMinimum": 0, "maximum": 100 },
+            "thickness_mm": { "type": "number", "exclusiveMinimum": 0, "maximum": 1000 },
             "needle_thread": { "$ref": "#/$defs/text" },
             "bobbin_thread": { "$ref": "#/$defs/text" },
             "looper_thread": { "$ref": "#/$defs/text" }
@@ -133,7 +134,7 @@
           }
         },
         "source": { "enum": ["default", "entered", "table", "measured", "mapped", "derived", "estimated"] },
-        "notes": { "type": "string" }
+        "notes": { "type": "string", "maxLength": 2000 }
       }
     }
   }

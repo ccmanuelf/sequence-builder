@@ -46,6 +46,15 @@ class SequenceFileError(ValueError):
         super().__init__("; ".join(errors))
 
 
+def _show(value: Any, limit: int = 40) -> str:
+    """A file value as it may appear in a message: escaped (no line breaks, terminal
+    codes or half Unicode pairs reach a log) and cut to `limit` characters."""
+    text = value if isinstance(value, str) else repr(value)
+    cut = len(text) > limit
+    text = json.dumps(text[:limit], ensure_ascii=True)[1:-1]
+    return text + "..." if cut else text
+
+
 def _schema() -> dict[str, Any]:
     return json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
 
@@ -58,8 +67,7 @@ def _refuse_constant(name: str) -> Any:
 def _parse_float(text: str) -> float:
     value = float(text)
     if not math.isfinite(value):
-        shown = text if len(text) <= 20 else text[:20] + "..."
-        raise SequenceFileError([f"the number {shown} is too large"])
+        raise SequenceFileError([f"the number {_show(text, 20)} is too large"])
     return value
 
 
@@ -74,7 +82,7 @@ def _refuse_repeated_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     obj: dict[str, Any] = {}
     for key, value in pairs:
         if key in obj:
-            raise SequenceFileError([f"the key {key} appears twice in one object"])
+            raise SequenceFileError([f"the key {_show(key)} appears twice in one object"])
         obj[key] = value
     return obj
 
@@ -87,9 +95,9 @@ def _where(path: Any, data: dict[str, Any]) -> str:
         op = ops[parts[1]] if parts[1] < len(ops) else None
         op_id = op.get("op_id") if isinstance(op, dict) else None
         rest = ".".join(str(p) for p in parts[2:])
-        label = op_id if isinstance(op_id, str) else f"operation {parts[1] + 1}"
-        return f"{label}: {rest}" if rest else label
-    return ".".join(str(p) for p in parts) or "file"
+        label = _show(op_id) if isinstance(op_id, str) else f"operation {parts[1] + 1}"
+        return f"{label}: {_show(rest, 80)}" if rest else label
+    return _show(".".join(str(p) for p in parts), 80) or "file"
 
 
 def _message(error: Any) -> str:
@@ -98,7 +106,7 @@ def _message(error: Any) -> str:
         return f"has more than {error.validator_value} items"
     if error.validator == "maxLength":
         return f"is longer than {error.validator_value} characters"
-    message = error.message
+    message = error.message  # values in it are already quoted with repr, so escaped
     return message if len(message) <= 300 else message[:300] + "..."
 
 
@@ -115,32 +123,46 @@ def _schema_errors(data: Any) -> list[str]:
     return [f"{_where(e.absolute_path, data)}: {_message(e)}" if list(e.absolute_path) else f"file: {_message(e)}" for e in found]
 
 
-def _lone_surrogates(value: Any, where: str) -> list[str]:
+class _Full(Exception):
+    """Raised once a check has found more problems than the cap keeps."""
+
+
+class _Problems(list):
+    def add(self, message: str) -> None:
+        self.append(message)
+        if len(self) > MAX_ERRORS:
+            raise _Full
+
+
+def _lone_surrogates(value: Any, where: str, found: "_Problems") -> None:
     """Text that holds half of a UTF-16 pair cannot be saved as UTF-8."""
     if isinstance(value, str):
         if any("\ud800" <= ch <= "\udfff" for ch in value):
-            return [f"{where}: text holds a character that is not valid Unicode"]
-        return []
-    if isinstance(value, dict):
-        return [e for k, v in value.items() for e in _lone_surrogates(k, where) + _lone_surrogates(v, f"{where}.{k}")]
-    if isinstance(value, list):
-        return [e for i, v in enumerate(value) for e in _lone_surrogates(v, f"{where}.{i}")]
-    return []
+            found.add(f"{_show(where, 80)}: text holds a character that is not valid Unicode")
+    elif isinstance(value, dict):
+        for k, v in value.items():
+            _lone_surrogates(k, where, found)
+            _lone_surrogates(v, f"{where}.{k}", found)
+    elif isinstance(value, list):
+        for i, v in enumerate(value):
+            _lone_surrogates(v, f"{where}.{i}", found)
 
 
-def _non_finite(value: Any, where: str) -> list[str]:
+def _non_finite(value: Any, where: str, found: "_Problems") -> None:
     if isinstance(value, float) and not math.isfinite(value):
-        return [f"{where}: the number {value} is not allowed"]
-    if isinstance(value, dict):
-        return [e for k, v in value.items() for e in _non_finite(v, f"{where}.{k}")]
-    if isinstance(value, list):
-        return [e for i, v in enumerate(value) for e in _non_finite(v, f"{where}.{i}")]
-    return []
+        found.add(f"{_show(where, 80)}: the number {value} is not allowed")
+    elif isinstance(value, dict):
+        for k, v in value.items():
+            _non_finite(v, f"{where}.{k}", found)
+    elif isinstance(value, list):
+        for i, v in enumerate(value):
+            _non_finite(v, f"{where}.{i}", found)
 
 
-def _float_integers(obj: dict[str, Any], fields: tuple[str, ...], label: str) -> list[str]:
-    return [f"{label}: {f} must be a whole number written without a decimal point"
-            for f in fields if isinstance(obj.get(f), float)]
+def _float_integers(obj: dict[str, Any], fields: tuple[str, ...], label: str, found: "_Problems") -> None:
+    for f in fields:
+        if isinstance(obj.get(f), float):
+            found.add(f"{label}: {f} must be a whole number written without a decimal point")
 
 
 def _find_loop(graph: dict[str, list[str]]) -> list[str] | None:
@@ -173,48 +195,61 @@ def _find_loop(graph: dict[str, list[str]]) -> list[str] | None:
 
 
 def _rule_errors(data: dict[str, Any]) -> list[str]:
-    """Checks a schema cannot express."""
-    errors: list[str] = _non_finite(data, "file") + _lone_surrogates(data, "file")
-    errors += _float_integers(data, _TOP_INTEGERS, "file")
-    errors += _float_integers(data["sequence"], _SEQUENCE_INTEGERS, "sequence")
-    errors += _float_integers(data["settings"], _SETTINGS_INTEGERS, "settings")
+    """Checks a schema cannot express. Stops just past MAX_ERRORS problems, so a
+    crafted file cannot make it build a long list of messages."""
+    found = _Problems()
+    try:
+        _check_rules(data, found)
+    except _Full:
+        pass
+    return list(found)
+
+
+def _check_rules(data: dict[str, Any], found: "_Problems") -> None:
+    _non_finite(data, "file", found)
+    _lone_surrogates(data, "file", found)
+    _float_integers(data, _TOP_INTEGERS, "file", found)
+    _float_integers(data["sequence"], _SEQUENCE_INTEGERS, "sequence", found)
+    _float_integers(data["settings"], _SETTINGS_INTEGERS, "settings", found)
     try:
         stamp = datetime.fromisoformat(data["created_at"])
         if stamp.tzinfo is None:
-            errors.append("created_at: needs a time zone, such as Z or -06:00")
+            found.add("created_at: needs a time zone, such as Z or -06:00")
     except ValueError:
-        errors.append(f"created_at: {data['created_at']!r} is not a date and time")
+        found.add(f"created_at: '{_show(data['created_at'])}' is not a date and time")
     phases: set[str] = set()
     for phase in data["phases"]:
         if phase["key"] in phases:
-            errors.append(f"phases: key {phase['key']} appears more than once")
+            found.add(f"phases: key {_show(phase['key'])} appears more than once")
         phases.add(phase["key"])
     ops = data["operations"]
     seen: set[str] = set()
     for op in ops:
         if op["op_id"] in seen:
-            errors.append(f"{op['op_id']}: op_id appears more than once")
+            found.add(f"{_show(op['op_id'])}: op_id appears more than once")
         seen.add(op["op_id"])
     for op in ops:
-        errors += _float_integers(op, _OPERATION_INTEGERS, op["op_id"])
+        label = _show(op["op_id"])
+        _float_integers(op, _OPERATION_INTEGERS, label, found)
         count = (op.get("thread") or {}).get("count_per_piece")
         if isinstance(count, float):
-            errors.append(f"{op['op_id']}: thread.count_per_piece must be a whole number written without a decimal point")
+            found.add(f"{label}: thread.count_per_piece must be a whole number written without a decimal point")
         if op["phase"] not in phases:
-            errors.append(f"{op['op_id']}: phase {op['phase']} is not in phases")
+            found.add(f"{label}: phase {_show(op['phase'])} is not in phases")
         if len(set(op["predecessors"])) != len(op["predecessors"]):
-            errors.append(f"{op['op_id']}: a predecessor is listed more than once")
+            found.add(f"{label}: a predecessor is listed more than once")
         for pred in op["predecessors"]:
             if pred == op["op_id"]:
-                errors.append(f"{op['op_id']}: an operation cannot be its own predecessor")
+                found.add(f"{label}: an operation cannot be its own predecessor")
             elif pred not in seen:
-                errors.append(f"{op['op_id']}: predecessor {pred} is not in this file")
-    if errors:
-        return errors
+                found.add(f"{label}: predecessor {_show(pred)} is not in this file")
+    if found:
+        return
     loop = _find_loop({op["op_id"]: op["predecessors"] for op in ops})
     if loop:
-        errors.append(f"{loop[0]}: predecessors form a loop ({' -> '.join(loop)})")
-    return errors
+        shown = [_show(node, 20) for node in loop[:12]]
+        more = " -> ..." if len(loop) > 12 else ""
+        found.add(f"{shown[0]}: predecessors form a loop ({' -> '.join(shown)}{more})")
 
 
 def validate(data: Any) -> None:
