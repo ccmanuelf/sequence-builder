@@ -39,6 +39,8 @@ EXPECTED = {
     "loop-not-through-first.json": "predecessors form a loop",
     "nan-number.json": "the number NaN is not allowed",
     "null-basic-time.json": "S20: basic_time_min: None is not of type 'number'",
+    "op-id-trailing-newline.json": "does not match",
+    "basic-time-too-large.json": "S20: basic_time_min: 1e+308 is greater than the maximum of 10000",
     "own-predecessor.json": "S10: an operation cannot be its own predecessor",
     "predecessor-loop.json": "predecessors form a loop",
     "repeated-key.json": "the key basic_time_min appears twice in one object",
@@ -296,3 +298,67 @@ def test_a_huge_decimal_number_is_named_briefly():
     with pytest.raises(SequenceFileError) as refused:
         read_sequence('{"a": 1' + "0" * 5000 + '.5}')
     assert len(refused.value.errors[0]) < 80
+
+
+# Limits from the second security audit (Dec 26, ALB-SAM): long ids, raw values in
+# messages, ids ending in a line break, and numbers with no maximum.
+
+import app.sequence_file as reader_module  # noqa: E402
+
+
+def test_an_op_id_longer_than_64_characters_is_refused():
+    data = read_sequence_file(VALID[0])
+    data["operations"][0]["op_id"] = "S" * 65
+    data["operations"][1]["predecessors"] = ["S" * 65]
+    with pytest.raises(SequenceFileError) as refused:
+        write_sequence(data)
+    assert any("is longer than 64 characters" in e for e in refused.value.errors)
+
+
+def test_rule_errors_stop_just_past_the_cap():
+    data = _chain(3000, closed=False)
+    for op in data["operations"]:
+        op["predecessors"] = ["X" * 64]
+    errors = reader_module._rule_errors(data)
+    assert len(errors) == reader_module.MAX_ERRORS + 1
+
+
+def test_the_message_list_stays_small_for_many_long_ids():
+    data = _chain(3000, closed=False)
+    for i, op in enumerate(data["operations"]):
+        op["op_id"] = f"{i:02000d}"
+        op["predecessors"] = ["Y" * 2000]
+    with pytest.raises(SequenceFileError) as refused:
+        write_sequence(data)
+    assert sum(len(e) for e in refused.value.errors) < 20_000
+
+
+def test_values_in_messages_are_escaped_and_short():
+    data = read_sequence_file(VALID[0])
+    data["operations"][0]["phase"] = "sewing\n\x1b[31m" + "z" * 400
+    with pytest.raises(SequenceFileError) as refused:
+        write_sequence(data)
+    message = refused.value.errors[0]
+    assert "\n" not in message and "\x1b" not in message
+    assert len(message) < 120
+
+
+def test_the_cap_holds_for_operations_without_predecessors():
+    data = _chain(3000, closed=False)
+    for op in data["operations"]:
+        op["predecessors"] = []
+        op["phase"] = "nowhere"
+    assert len(reader_module._rule_errors(data)) == reader_module.MAX_ERRORS + 1
+
+
+def test_the_cap_holds_for_many_bad_characters():
+    data = read_sequence_file(VALID[0])
+    data["flags"] = ["\ud800"] * 5000
+    assert len(reader_module._rule_errors(data)) == reader_module.MAX_ERRORS + 1
+
+
+def test_a_time_of_1e308_is_refused():
+    data = read_sequence_file(VALID[0])
+    data["operations"][1]["basic_time_min"] = 1e308
+    with pytest.raises(SequenceFileError):
+        write_sequence(data)

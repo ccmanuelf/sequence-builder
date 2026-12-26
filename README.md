@@ -22,13 +22,13 @@ minutes from those settings; the format has no field for allowed minutes.
 
 ```bash
 python3 -m venv backend/.venv
-backend/.venv/bin/python -m pip install -r backend/requirements-dev.txt
+backend/.venv/bin/python -m pip install --require-hashes -r backend/requirements-dev.txt
 backend/.venv/bin/python -m pytest backend
 ```
 
 Python 3.13. `backend/requirements*.txt` are generated from the `.in` files with
-`uv pip compile requirements-dev.in --python-version 3.13 -o requirements-dev.txt` (and the same for
-`requirements.in`), run in `backend/`.
+`uv pip compile requirements-dev.in --python-version 3.13 --generate-hashes -o requirements-dev.txt` (and the
+same for `requirements.in`), run in `backend/`; install with `--require-hashes`.
 
 ## Changing the format
 
