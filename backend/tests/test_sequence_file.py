@@ -160,3 +160,139 @@ def test_format_files_match_their_checksums():
         assert hashlib.sha256((REPO / name).read_bytes()).hexdigest() == digest, (
             f"{name} changed: run scripts/format-checksums.sh"
         )
+
+
+# Limits from the security audit (Dec 26): each case must end in a refusal
+# with a message, never in a crash or an unbounded read.
+
+from app.sequence_file import MAX_FILE_BYTES  # noqa: E402
+
+
+def test_a_file_that_is_not_utf8_is_refused(tmp_path):
+    path = tmp_path / "latin1.json"
+    path.write_bytes(VALID[0].read_text(encoding="utf-8").replace("Product 1", "Producto ñ").encode("latin-1"))
+    with pytest.raises(SequenceFileError) as refused:
+        read_sequence_file(path)
+    assert "not UTF-8" in refused.value.errors[0]
+
+
+def test_deep_nesting_is_refused_not_crashed():
+    with pytest.raises(SequenceFileError) as refused:
+        read_sequence("[" * 100_000 + "]" * 100_000)
+    assert "nested too deeply" in refused.value.errors[0]
+
+
+@pytest.mark.parametrize("digits", [16, 5000])
+def test_a_whole_number_with_too_many_digits_is_refused(digits):
+    with pytest.raises(SequenceFileError) as refused:
+        read_sequence('{"format_version": ' + "9" * digits + "}")
+    assert f"has {digits} digits" in refused.value.errors[0]
+
+
+def test_text_over_the_size_limit_is_refused_before_parsing(monkeypatch):
+    import app.sequence_file as module
+
+    def never(*_args, **_kwargs):
+        raise AssertionError("parsed a file over the size limit")
+
+    monkeypatch.setattr(module.json, "loads", never)
+    with pytest.raises(SequenceFileError) as refused:
+        read_sequence(" " * (MAX_FILE_BYTES + 1))
+    assert "larger than 5 MB" in refused.value.errors[0]
+
+
+def test_a_file_over_the_size_limit_is_refused_before_reading(tmp_path, monkeypatch):
+    path = tmp_path / "big.json"
+    path.write_bytes(b" " * (MAX_FILE_BYTES + 1))
+
+    def never(*_args, **_kwargs):
+        raise AssertionError("opened a file over the size limit")
+
+    monkeypatch.setattr(Path, "open", never)
+    with pytest.raises(SequenceFileError) as refused:
+        read_sequence_file(path)
+    assert "larger than 5 MB" in refused.value.errors[0]
+
+
+def test_an_integer_above_its_maximum_is_refused():
+    data = read_sequence_file(VALID[0])
+    data["sequence"]["version"] = 1_000_001
+    with pytest.raises(SequenceFileError) as refused:
+        write_sequence(data)
+    assert any("1000001 is greater than the maximum of 1000000" in e for e in refused.value.errors)
+
+
+def test_more_than_ten_thousand_operations_is_refused():
+    with pytest.raises(SequenceFileError) as refused:
+        write_sequence(_chain(10_001, closed=False))
+    assert refused.value.errors == ["operations: has more than 10000 items"]
+
+
+def test_the_read_stays_bounded_when_the_size_on_disk_is_wrong(tmp_path, monkeypatch):
+    # A pipe or a growing file can report a small size; the read itself must stop.
+    path = tmp_path / "grows.json"
+    path.write_bytes(b" " * (MAX_FILE_BYTES + 10))
+    real_stat = Path.stat
+    monkeypatch.setattr(Path, "stat", lambda self, **kw: type("S", (), {"st_size": 0})() if self == path else real_stat(self, **kw))
+    with pytest.raises(SequenceFileError) as refused:
+        read_sequence_file(path)
+    assert "larger than 5 MB" in refused.value.errors[0]
+
+
+def test_many_mixed_predecessors_are_refused_quickly():
+    import time
+
+    data = read_sequence_file(VALID[0])
+    data["operations"][1]["predecessors"] = ["a"] + list(range(8000))
+    start = time.perf_counter()
+    with pytest.raises(SequenceFileError):
+        write_sequence(data)
+    assert time.perf_counter() - start < 2.0
+
+
+def test_a_predecessor_listed_twice_is_refused():
+    data = read_sequence_file(VALID[0])
+    data["operations"][1]["predecessors"] = ["S10", "S10"]
+    with pytest.raises(SequenceFileError) as refused:
+        write_sequence(data)
+    assert "S20: a predecessor is listed more than once" in refused.value.errors
+
+
+def test_text_with_a_lone_surrogate_is_refused():
+    text = VALID[0].read_text(encoding="utf-8").replace("Product 1", "Product \\ud800")
+    with pytest.raises(SequenceFileError) as refused:
+        read_sequence(text)
+    assert "not valid Unicode" in refused.value.errors[0]
+    with pytest.raises(SequenceFileError):
+        read_sequence('"\ud800"')
+
+
+def test_input_that_is_not_text_is_refused():
+    with pytest.raises(SequenceFileError) as refused:
+        read_sequence(VALID[0].read_bytes())
+    assert "expected text" in refused.value.errors[0]
+
+
+@pytest.mark.parametrize("make", ["missing", "directory"])
+def test_a_path_that_cannot_be_read_is_refused(tmp_path, make):
+    path = tmp_path / "x.json"
+    if make == "directory":
+        path.mkdir()
+    with pytest.raises(SequenceFileError) as refused:
+        read_sequence_file(path)
+    assert "cannot be read" in refused.value.errors[0]
+
+
+def test_the_list_of_problems_is_capped():
+    data = read_sequence_file(VALID[0])
+    data["operations"] = [dict(op, step="x", kind="y", method="z") for op in data["operations"] * 30]
+    with pytest.raises(SequenceFileError) as refused:
+        write_sequence(data)
+    assert len(refused.value.errors) == 51
+    assert refused.value.errors[-1].startswith("and ")
+
+
+def test_a_huge_decimal_number_is_named_briefly():
+    with pytest.raises(SequenceFileError) as refused:
+        read_sequence('{"a": 1' + "0" * 5000 + '.5}')
+    assert len(refused.value.errors[0]) < 80
