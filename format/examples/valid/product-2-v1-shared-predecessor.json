@@ -1,0 +1,124 @@
+{
+  "format": "sequence",
+  "format_version": 1,
+  "conventions_version": "1.3",
+  "app": "sequence-builder",
+  "app_version": "0.1.0",
+  "created_at": "2027-02-01T15:30:00Z",
+  "sequence": {
+    "key": "product-2",
+    "product_name": "Product 2",
+    "category": "Apparel",
+    "language": "en",
+    "version": 1,
+    "based_on_version": null,
+    "status": "draft"
+  },
+  "settings": {
+    "settings_version": 7,
+    "pace_level": "MTM100",
+    "speed_term": "banded_rpm",
+    "allowance_form": "add-on",
+    "personal_fatigue_percent": 15,
+    "machine_delay_percent": 5,
+    "figure_name": "SAM"
+  },
+  "phases": [
+    {
+      "key": "assembly",
+      "name": "Assembly"
+    }
+  ],
+  "operations": [
+    {
+      "op_id": "S10",
+      "step": 10,
+      "phase": "assembly",
+      "operation": "Match front and back",
+      "kind": "manual",
+      "predecessors": [],
+      "crew_size": 1,
+      "difficulty": 1.0,
+      "method": "timed",
+      "readings": 10,
+      "checked": true,
+      "basic_time_min": 0.2,
+      "time_basis": "per_piece",
+      "source": "measured"
+    },
+    {
+      "op_id": "S20",
+      "step": 20,
+      "phase": "assembly",
+      "operation": "Sew side seams",
+      "kind": "machine_held",
+      "machine_tool": "Lockstitch",
+      "stitch_class": "301",
+      "predecessors": [
+        "S10"
+      ],
+      "crew_size": 1,
+      "difficulty": 1.2,
+      "method": "GSD",
+      "elements": 14,
+      "checked": false,
+      "tmu": 833,
+      "basic_time_min": 0.5,
+      "machine_run_min": 0,
+      "time_basis": "per_piece",
+      "thread": {
+        "seam_length": {
+          "value": 24,
+          "unit": "in"
+        },
+        "count_per_piece": 2,
+        "spi": 10,
+        "needle_thread": "Thread item 1",
+        "bobbin_thread": "Thread item 1"
+      },
+      "source": "derived"
+    },
+    {
+      "op_id": "S25",
+      "step": 25,
+      "phase": "assembly",
+      "operation": "Sew label",
+      "kind": "machine_held",
+      "machine_tool": "Lockstitch",
+      "predecessors": [
+        "S10"
+      ],
+      "method": "typed",
+      "basic_time_min": 0.15,
+      "time_basis": "per_piece",
+      "source": "entered"
+    },
+    {
+      "op_id": "S30",
+      "step": 30,
+      "phase": "assembly",
+      "operation": "Tie and pass bundle",
+      "kind": "bundle_handling",
+      "predecessors": [
+        "S20",
+        "S25"
+      ],
+      "crew_size": 1,
+      "method": "estimate",
+      "basic_time_min": 1.2,
+      "time_basis": "per_bundle",
+      "source": "estimated"
+    }
+  ],
+  "materials": [
+    {
+      "item": "Thread item 1",
+      "unit": "lb",
+      "quantity_per_piece": 0.0002,
+      "source": "thread-consumption-calculator"
+    }
+  ],
+  "flags": [
+    "Bundle handling is an estimate until timed"
+  ]
+}

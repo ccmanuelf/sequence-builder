@@ -1,0 +1,40 @@
+name: checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Install the backend
+        run: |
+          python -m venv backend/.venv
+          backend/.venv/bin/python -m pip install -r backend/requirements-dev.txt
+
+      - name: Backend tests
+        run: backend/.venv/bin/python -m pytest backend
+
+      - name: Owner decisions closed
+        if: github.event_name == 'pull_request'
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          grep -q '^## Decisions for the owner' <<< "$BODY" || { echo "no Decisions for the owner section"; exit 1; }
+          open=$(printf '%s\n' "$BODY" | awk '/^[[:space:]]*(```|~~~)/{c=!c;next} c{next}
+            /^## Decisions for the owner/{f=1;next} /^##? /{f=0}
+            f && /^[[:space:]]*(>[[:space:]]*)*([-*+]|[0-9]+[.)])[[:space:]]+\[ \]/' | wc -l)
+          test "$open" -eq 0 || { echo "$open owner decision(s) open"; exit 1; }

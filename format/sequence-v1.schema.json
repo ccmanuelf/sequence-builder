@@ -1,0 +1,140 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/ccmanuelf/sequence-builder/blob/main/format/sequence-v1.schema.json",
+  "title": "Sequence file, format version 1",
+  "description": "One saved version of one product's operation sequence. Written by the Sequence builder, read by ALB-SAM. Stores basic minutes and the settings; readers work out allowed minutes. Has no fields for stations, operators, demand, takt, rates, costs or client names.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "format_version", "conventions_version", "app", "app_version", "created_at", "sequence", "settings", "phases", "operations"],
+  "properties": {
+    "format": { "const": "sequence" },
+    "format_version": { "const": 1 },
+    "conventions_version": { "$ref": "#/$defs/text" },
+    "app": { "$ref": "#/$defs/text" },
+    "app_version": { "$ref": "#/$defs/text" },
+    "created_at": { "type": "string", "format": "date-time" },
+    "sequence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "product_name", "version", "based_on_version", "status"],
+      "properties": {
+        "key": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" },
+        "product_name": { "$ref": "#/$defs/text" },
+        "category": { "$ref": "#/$defs/text" },
+        "language": { "enum": ["en", "es"] },
+        "version": { "type": "integer", "minimum": 1, "maximum": 1000000 },
+        "based_on_version": { "type": ["integer", "null"], "minimum": 1, "maximum": 1000000 },
+        "status": { "enum": ["draft", "released"] },
+        "note": { "type": "string" }
+      }
+    },
+    "settings": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["settings_version", "pace_level", "speed_term", "allowance_form", "personal_fatigue_percent", "machine_delay_percent", "figure_name"],
+      "properties": {
+        "settings_version": { "type": "integer", "minimum": 1, "maximum": 1000000 },
+        "pace_level": { "enum": ["MTM100", "BSI100"] },
+        "speed_term": { "enum": ["banded_rpm", "high_speed_factor"] },
+        "allowance_form": { "const": "add-on" },
+        "personal_fatigue_percent": { "type": "number", "minimum": 0 },
+        "machine_delay_percent": { "type": "number", "minimum": 0 },
+        "figure_name": { "$ref": "#/$defs/text" }
+      }
+    },
+    "phases": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["key", "name"],
+        "properties": {
+          "key": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]*$" },
+          "name": { "$ref": "#/$defs/text" }
+        }
+      }
+    },
+    "operations": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 10000,
+      "items": { "$ref": "#/$defs/operation" }
+    },
+    "materials": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["item", "unit", "quantity_per_piece", "source"],
+        "properties": {
+          "item": { "$ref": "#/$defs/text" },
+          "unit": { "$ref": "#/$defs/text" },
+          "quantity_per_piece": { "type": "number", "minimum": 0 },
+          "source": { "$ref": "#/$defs/text" }
+        }
+      }
+    },
+    "flags": { "type": "array", "items": { "$ref": "#/$defs/text" } }
+  },
+  "$defs": {
+    "text": { "type": "string", "pattern": "\\S" },
+    "operation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op_id", "step", "phase", "operation", "kind", "predecessors", "method", "basic_time_min", "time_basis", "source"],
+      "properties": {
+        "op_id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$" },
+        "step": { "type": "integer", "minimum": 0, "maximum": 1000000 },
+        "phase": { "$ref": "#/$defs/text" },
+        "operation": { "$ref": "#/$defs/text" },
+        "kind": { "enum": ["manual", "machine_held", "bundle_handling"] },
+        "machine_tool": { "$ref": "#/$defs/text" },
+        "stitch_class": { "$ref": "#/$defs/text" },
+        "predecessors": { "type": "array", "maxItems": 10000, "items": { "$ref": "#/$defs/text" } },
+        "crew_size": { "type": "integer", "minimum": 1, "maximum": 1000 },
+        "difficulty": { "type": "number", "exclusiveMinimum": 0 },
+        "method": { "enum": ["timed", "typed", "estimate", "calculator", "MTM-1", "MTM-SD", "MTM-MEK", "MTM-2", "BasicMOST", "MODAPTS", "GSD"] },
+        "readings": { "type": "integer", "minimum": 1, "maximum": 10000 },
+        "elements": { "type": "integer", "minimum": 1, "maximum": 10000 },
+        "checked": { "type": "boolean" },
+        "tmu": { "type": "number", "minimum": 0 },
+        "basic_time_min": { "type": "number", "minimum": 0 },
+        "machine_run_min": { "type": "number", "minimum": 0 },
+        "time_basis": { "enum": ["per_piece", "per_bundle"] },
+        "thread": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "seam_length": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["value", "unit"],
+              "properties": {
+                "value": { "type": "number", "exclusiveMinimum": 0 },
+                "unit": { "enum": ["in", "cm", "mm", "m", "yd"] }
+              }
+            },
+            "count_per_piece": { "type": "integer", "minimum": 1, "maximum": 10000 },
+            "spi": { "type": "number", "exclusiveMinimum": 0 },
+            "thickness_mm": { "type": "number", "exclusiveMinimum": 0 },
+            "needle_thread": { "$ref": "#/$defs/text" },
+            "bobbin_thread": { "$ref": "#/$defs/text" },
+            "looper_thread": { "$ref": "#/$defs/text" }
+          }
+        },
+        "calculator": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "version"],
+          "properties": {
+            "name": { "$ref": "#/$defs/text" },
+            "version": { "$ref": "#/$defs/text" }
+          }
+        },
+        "source": { "enum": ["default", "entered", "table", "measured", "mapped", "derived", "estimated"] },
+        "notes": { "type": "string" }
+      }
+    }
+  }
+}
