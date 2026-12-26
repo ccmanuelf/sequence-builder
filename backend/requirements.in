@@ -1,0 +1,2 @@
+# What the backend needs. requirements.txt is generated from this: see the README.
+jsonschema==4.26.0
