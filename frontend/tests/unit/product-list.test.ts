@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
 import { i18n } from '@/i18n'
 import ProductList from '@/screens/ProductList.vue'
+import { withLists } from './listsFixture'
 
 // The new product form, mounted with Vue in jsdom. Only fetch is replaced: the product list loads empty.
 const settle = () => new Promise(resolve => setTimeout(resolve, 20))
@@ -13,8 +14,8 @@ afterEach(() => {
   i18n.global.locale.value = 'en'
 })
 
-async function mountList() {
-  vi.stubGlobal('fetch', vi.fn(async () => new Response('[]', { status: 200 })))
+async function mountList(fetched = vi.fn(withLists(async () => new Response('[]', { status: 200 })))) {
+  vi.stubGlobal('fetch', fetched)
   const host = document.createElement('div')
   document.body.append(host)
   const app = createApp({ render: () => h(ProductList) }).use(i18n)
@@ -62,5 +63,30 @@ describe('the new product form\'s minutes', () => {
     await fill(field(host, 'Minutos básicos'), '8,749')
     expect(host.querySelector('[data-testid="basic-ambiguous"]')!.textContent)
       .toBe('Primer paso: "8,749" puede ser miles o un decimal. Escríbalo con punto si es decimal, o sin coma si son miles.')
+  })
+})
+
+describe('the new product form\'s first phase', () => {
+  it('offers the phase lists\' newest versions by domain, in the language on screen, and saves the name shown', async () => {
+    i18n.global.locale.value = 'es'
+    const saved: RequestInit[] = []
+    const fetched = vi.fn(withLists(async (path, init) => {
+      if (init?.method === 'POST')
+        saved.push(init)
+      return new Response(path === '/api/products' ? '[]' : JSON.stringify({ sequence: { version: 1 } }), { status: init?.method === 'POST' ? 201 : 200 })
+    }))
+    const host = await mountList(fetched)
+    const phase = field(host, 'Primera fase') as unknown as HTMLSelectElement
+    expect([...phase.querySelectorAll('optgroup')].map(group => [group.label, [...group.querySelectorAll('option')].map(option => option.textContent)]))
+      .toEqual([['Fases de costura', ['Ensamble', 'Pegado', 'Dobladillo']], ['Fases de arnés o ensamble', ['Kiteo']]])
+    await fill(field(host, 'Nombre del producto'), 'Playera')
+    await fill(phase, 'attachment')
+    await fill(field(host, 'Primer paso'), 'Pegar cuello')
+    await fill(field(host, 'Minutos básicos'), '0,3')
+    ;[...host.querySelectorAll('button')].find(b => b.textContent?.trim() === 'Manual')!.click()
+    await nextTick()
+    host.querySelector('form')!.dispatchEvent(new Event('submit'))
+    await settle()
+    expect(JSON.parse(String(saved[0]!.body)).content.phases).toEqual([{ key: 'attachment', name: 'Pegado' }])
   })
 })

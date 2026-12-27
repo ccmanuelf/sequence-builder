@@ -14,6 +14,9 @@ import { CODED_SYSTEMS } from '@/lib/api'
 // typed; its TMU sum (and, on a MODAPTS step, its MODs) and basic minutes are the backend's figures for those codes
 // (setCodesAnswer), never typed. A GSD step also carries its
 // sewing inputs as typed: RPM, stitch density and the length unit ('in' or 'cm', blank until the user picks one).
+// Its machine type and stitch class are text, as the format stores them; blank means the step has none. A step added
+// from the starter library carries the step it was made as (`origin`), which stands for the version opened's step
+// when it is sent.
 export interface StepRow {
   op_id: string
   step: number
@@ -31,6 +34,9 @@ export interface StepRow {
   rpm: string
   density: string
   lengthUnit: string
+  machineTool: string
+  stitchClass: string
+  origin?: Operation
 }
 
 // The time systems a step can be timed by in the editor, and the one that means its minutes are typed.
@@ -69,6 +75,8 @@ export function toRows(operations: Operation[]): StepRow[] {
     // A MODAPTS step's MODs are not stored: they come with the backend's answer for its codes.
     mods: '',
     ...sewingText(sewingOfOp(op)),
+    machineTool: typeof op.machine_tool === 'string' ? op.machine_tool : '',
+    stitchClass: typeof op.stitch_class === 'string' ? op.stitch_class : '',
   }))
 }
 
@@ -219,6 +227,8 @@ export function addStep(rows: StepRow[], used: Set<string>): StepRow[] {
     rpm: '',
     density: '',
     lengthUnit: '',
+    machineTool: '',
+    stitchClass: '',
   }]
 }
 
@@ -245,7 +255,7 @@ export function removeStep(rows: StepRow[], opId: string): StepRow[] {
 }
 
 export function setField(rows: StepRow[], opId: string, field: string, value: unknown): StepRow[] {
-  if (!['operation', 'phase', 'kind', 'predecessors', 'basic', 'machineRun', 'timeBasis', 'method', 'codes', 'rpm', 'density', 'lengthUnit'].includes(field))
+  if (!['operation', 'phase', 'kind', 'predecessors', 'basic', 'machineRun', 'timeBasis', 'method', 'codes', 'rpm', 'density', 'lengthUnit', 'machineTool', 'stitchClass'].includes(field))
     return rows
   return rows.map((row) => {
     if (row.op_id !== opId)
@@ -291,6 +301,13 @@ function operationFrom(row: StepRow, before: Operation | undefined): Operation {
     base.method = 'typed'
     base.source = 'entered'
   }
+  // A blank machine type or stitch class leaves the field out; anything else is the text, trimmed.
+  delete base.machine_tool
+  delete base.stitch_class
+  if (row.machineTool.trim() !== '')
+    base.machine_tool = row.machineTool.trim()
+  if (row.stitchClass.trim() !== '')
+    base.stitch_class = row.stitchClass.trim()
   // A blank machine run time leaves the field out; anything else typed goes to the reader, which refuses text.
   delete base.machine_run_min
   if (row.machineRun.trim() !== '')
@@ -341,6 +358,6 @@ export function buildContent(opened: SequenceFile, rows: StepRow[], note: string
       speed_term: speedTerm,
     },
     phases,
-    operations: rows.map(row => operationFrom(row, before.get(row.op_id))),
+    operations: rows.map(row => operationFrom(row, before.get(row.op_id) ?? row.origin)),
   }
 }

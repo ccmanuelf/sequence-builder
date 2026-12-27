@@ -24,7 +24,21 @@ of the BasicMOST library you load, its letters must fit a sequence model of that
 times 10, in `backend/app/basic_most.py`. A MODAPTS step carries MODAPTS codes, such as M3G1M2P2A4, each in the MODAPTS
 chart you load and worth the whole number in it; 1 MOD is 0.129 s, and, by the app's own rule, decided with the owner
 on 2026-12-27, the pace level applies to MODs through their TMU, at 0.036 s per TMU, in `backend/app/modapts.py`.
-The starter library comes next. What
+The step editor's phase, machine type and stitch class cells pick from built-in lists, and take a value typed outside
+them, as the format allows: the phases per domain of SPEC D5, generic machine types, and stitch types by their ISO 4915
+numbers (the numbers as ISO 4915:1991 lists them in its classes 100 to 600,
+https://standards.iteh.ai/catalog/standards/iso/1d92a437-bb08-4296-82d6-3f49a145866c/iso-4915-1991, and the names
+Coats' stitch guide gives them, https://www.coats.com/tr/?p=12500, both retrieved 2026-12-27). A list entry is stored
+by its English name, shown in the language on screen; a value typed outside a list is stored as typed. "Add from
+starter library" adds a step from the starter step library: generic steps written in the app's own words from the two
+public sample studies of SPEC D4, each with the study's SMV, marked an estimate, with a phase, a kind and, where the
+study names no machine, a machine type the app estimated, in `backend/app/builtin_lists.py`. Both studies print SMVs,
+which already hold their allowances, so, by the app's own rule, decided with the owner on 2026-12-27 (reversible at
+`STARTER_FIGURE_IS_SMV` there), an added step keeps its SMV as its allowed minutes: its basic minutes are worked back
+as SMV ÷ its allowance factor (`backend/app/allowances.py`), stored by the figure rule. The step's notes name its
+study. The lists and the starter library
+are edited in "Lists and starter steps", and each edit is saved as that list's next version, never changing an older
+one. No measured times ship in the starter library yet: none from the owner's own records (SPEC D5b) are in it. What
 the app will do, and how it is checked, is in [`SPEC.md`](SPEC.md).
 
 ## The sequence file
@@ -161,7 +175,18 @@ corresponder a un modelo de secuencia de esa biblioteca, y sus TMU son su suma d
 usted carga y con el valor del número entero que lleva; 1 MOD son 0,129 s y, por una regla propia de la aplicación,
 decidida con el propietario el 2026-12-27, el nivel de ritmo se aplica a los MOD a través de sus TMU, a 0,036 s por
 TMU, en `backend/app/modapts.py`. La sección
-*Time-system libraries* de arriba describe el archivo de una biblioteca. La biblioteca inicial llega después.
+*Time-system libraries* de arriba describe el archivo de una biblioteca. Las celdas de fase, tipo de máquina y clase de puntada del editor de pasos se eligen de listas incluidas, y aceptan
+un valor escrito fuera de ellas, como lo permite el formato: las fases por dominio de SPEC D5, tipos de máquina
+genéricos y tipos de puntada por su número ISO 4915 (fuentes arriba). "Agregar de la biblioteca inicial" agrega un paso
+de la biblioteca de pasos iniciales: pasos genéricos escritos con palabras propias a partir de los dos estudios de
+muestra públicos de SPEC D4, cada uno con el SMV del estudio, marcado como estimación, con fase, tipo de paso y, donde
+el estudio no nombra máquina, tipo de máquina estimados por la aplicación. Una entrada de lista se guarda con su nombre
+en inglés y se muestra en el idioma de la pantalla. Como el SMV ya incluye sus tolerancias, por una regla propia de la
+aplicación, decidida con el propietario el 2026-12-27 (reversible en `STARTER_FIGURE_IS_SMV`), un paso agregado
+conserva su SMV como sus minutos permitidos: sus minutos básicos se calculan como SMV ÷ su factor de tolerancia, y se
+guardan con la regla de cifras. Las notas del paso nombran su estudio. Las listas y la biblioteca se editan en "Listas y pasos iniciales", y cada edición se guarda como la
+siguiente versión de esa lista. Todavía no se incluyen tiempos medidos en la biblioteca inicial: ninguno de los
+registros propios del propietario (SPEC D5b).
 Qué hará y cómo se revisa está en [`SPEC.md`](SPEC.md) (en inglés).
 
 - `format/sequence-v1.schema.json`: el formato, como JSON Schema.

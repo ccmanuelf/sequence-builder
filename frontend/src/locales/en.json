@@ -168,7 +168,20 @@
       "high_speed_factor": "High-speed factor"
     },
     "speedHelp": "GSD sewing codes take this speed term. Saving the next version works every GSD step out again.",
-    "mods": "{n} MOD"
+    "mods": "{n} MOD",
+    "machineType": "Machine type",
+    "stitchClass": "Stitch class",
+    "pickMachine": "Pick a machine type",
+    "pickStitch": "Pick a stitch class",
+    "other": "Type another…",
+    "typedPhase": "Phase, typed",
+    "typedMachine": "Machine type, typed",
+    "typedStitch": "Stitch class, typed",
+    "starterPick": "Starter step",
+    "starterAdd": "Add from starter library",
+    "starterOption": "{name}, {minutes} SMV",
+    "starterRefused": "The starter step was not added:",
+    "listsFailed": "The lists did not load, so the phase, machine type and stitch class cells offer only this sequence's own."
   },
   "allowances": {
     "heading": "Allowances",
@@ -248,33 +261,6 @@
     "seconds": "Seconds",
     "mostModel": "The row's letters fit the model {name}.",
     "modaptsPace": "By the app's own rule, decided with its owner on 2026-12-27, the pace level applies to MODs through their TMU, at 0.036 s per TMU, so a MODAPTS step and an MTM step with the same TMU take the same minutes."
-  },
-  "phase": {
-    "domain": {
-      "sewing": "Sewing",
-      "harness": "Harness or assembly"
-    },
-    "cutting": "Cutting",
-    "prep": "Prep",
-    "fusing": "Fusing",
-    "assembly": "Assembly",
-    "attachment": "Attachment",
-    "closure": "Closure",
-    "finishing": "Finishing",
-    "hemming": "Hemming",
-    "labeling": "Labeling",
-    "qc": "QC",
-    "pressing": "Pressing",
-    "packing": "Packing",
-    "kitting": "Kitting",
-    "cut_strip": "Cut and strip",
-    "crimp": "Crimp",
-    "route": "Route",
-    "splice": "Splice",
-    "harness_assembly": "Assembly",
-    "test": "Test",
-    "label": "Label",
-    "pack": "Pack"
   },
   "guide": {
     "button": "Guide",
@@ -368,6 +354,12 @@
         "p2": "A MODAPTS step's codes run on, with or without spaces, as in M3G1M2P2. A code's MODs are its whole number (W50 is 50), and each code must be in the MODAPTS chart you load. 1 MOD = 0.129 s. By the app's own rule, decided with its owner on 2026-12-27, the pace level applies to MODs through their TMU, at 0.036 s per TMU, as to an MTM step.",
         "exampleMost": "Example: a BasicMOST library you load holds the model General Move, A B G A B P A, and a step is coded \"A1 B0 G1 A16 B6 P1 A16\" at MTM100. Index sum = ((1) + (0) + (1) + (16) + (6) + (1) + (16)) = 41. TMU sum = ((41) × (10)) = 410. Minutes per TMU = ((60) ÷ (100000)) = 0.0006. Basic minutes = ((410) × (0.0006)) = 0.246.",
         "exampleModapts": "Example: a MODAPTS chart you load holds M3, G1, M2, P2 and A4, and a step is coded \"M3G1M2P2A4\" at MTM100. MOD sum = ((3) + (1) + (2) + (2) + (4)) = 12. Seconds = ((12) × (0.129)) = 1.548. TMU sum = ((12) × ((0.129) ÷ (0.036))) = 43. Minutes per TMU = ((60) ÷ (100000)) = 0.0006. Basic minutes = ((43) × (0.0006)) = 0.0258."
+      },
+      "lists": {
+        "title": "Lists and starter steps",
+        "p1": "The step editor's phase, machine type and stitch class cells pick from built-in lists: phases per domain, generic machine types, and stitch classes by their ISO 4915 numbers. \"Type another…\" takes a value outside the list. An entry is saved by its English name. In \"Lists and starter steps\" you add, rename or remove an entry; saving keeps the list's next version and never changes an older one. A saved sequence keeps the names it was saved with.",
+        "p2": "The starter library holds generic steps written from two public sample studies, each with the study's SMV, which already holds its allowances. Phase, kind and, where a study names no machine, machine type are the app's estimates. \"Add from starter library\" adds one as a step timed by estimate that keeps the SMV as its allowed minutes: its basic minutes are worked back from it with the version's allowances. No measured times ship yet.",
+        "example": "Example: the first study, Rahman, Baten, Hoque and Mahmud (2023), gives 19 steps whose SMVs sum to 6.840 minutes, as it prints. The second, Aziz and Parvin (2019), gives 31 steps whose SMVs sum to 16.08 minutes; it prints 16.06. Added with the default allowances, each study's steps keep those sums as allowed minutes."
       }
     }
   },
@@ -388,5 +380,61 @@
     "same": "Already loaded, with the same content: {name}, version {version}.",
     "refused": "The library was not loaded:",
     "unreachable": "The library was not loaded: the app's backend did not answer."
+  },
+  "lists": {
+    "heading": "Lists and starter steps",
+    "help": "The lists the step editor picks from, and the starter step library. A change is saved as the list's next version; an older version is never changed, and a saved sequence keeps the names it was saved with.",
+    "list": "List",
+    "names": {
+      "phases_sewing": "Sewing phases",
+      "phases_harness": "Harness or assembly phases",
+      "machine_types": "Machine types",
+      "stitch_classes": "Stitch classes",
+      "starter_steps": "Starter step library"
+    },
+    "shown": "Version shown",
+    "versionOption": "Version {n}, saved {at}",
+    "newestOption": "Version {n}, in use, saved {at}",
+    "older": "An older version, shown as it was saved. Pick the version in use to change the list.",
+    "english": "English name",
+    "spanish": "Spanish name",
+    "remove": "Remove",
+    "removeNamed": "Remove {name}",
+    "addHeading": "Add an entry",
+    "add": "Add",
+    "save": {
+      "phases_sewing": "Save the sewing phases as version {n}",
+      "phases_harness": "Save the harness or assembly phases as version {n}",
+      "machine_types": "Save the machine types as version {n}",
+      "stitch_classes": "Save the stitch classes as version {n}",
+      "starter_steps": "Save the starter step library as version {n}"
+    },
+    "reset": "Undo changes",
+    "saved": "Saved: {list}, version {n}.",
+    "refused": "Version {n} of the list was not saved:",
+    "unreachable": "The lists did not load: the app's backend did not answer.",
+    "notSent": "The list was not saved: the app's backend did not answer.",
+    "none": "This list has no entries.",
+    "phase": "Phase",
+    "machineType": "Machine type",
+    "noMachine": "None",
+    "kind": "Kind of step",
+    "minutes": "Starter SMV",
+    "timeFrom": "SMV from",
+    "machineFrom": "Machine type from",
+    "fromStudy": "{study} SMV, estimate; basic minutes are worked back from it",
+    "changed": "Changed on this install, estimate; the study prints {n}; basic minutes are worked back from it",
+    "added": "Added on this install, estimate",
+    "addedSmv": "Added on this install, estimate; basic minutes are worked back from it",
+    "estimated": "{value}, estimate",
+    "machineWord": {
+      "study": "The study",
+      "estimate": "Estimate",
+      "none": "—"
+    },
+    "studies": "Sample studies",
+    "studyLine": "{citation}: {steps} of its {operations} operations are here, and their printed SMVs sum to {sum} minutes; the study prints {printed}. Retrieved {retrieved}.",
+    "smvRule": "Each starter time is an SMV, which already holds its allowances. A step added to a sequence keeps its SMV as its allowed minutes: its basic minutes are worked back from it with the sequence's allowances. A study step's phase and kind are estimates.",
+    "measured": "No measured times ship yet."
   }
 }

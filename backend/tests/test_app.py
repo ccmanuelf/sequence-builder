@@ -54,6 +54,10 @@ def test_the_app_has_exactly_these_routes(site: Path, tmp_path: Path) -> None:
         ("/api/health", ["GET"]),
         ("/api/libraries", ["GET"]),
         ("/api/libraries", ["POST"]),
+        ("/api/lists", ["GET"]),
+        ("/api/lists/{name}/versions", ["GET"]),
+        ("/api/lists/{name}/versions", ["POST"]),
+        ("/api/lists/{name}/versions/{version}", ["GET"]),
         ("/api/products", ["GET"]),
         ("/api/products/{key}/versions", ["GET"]),
         ("/api/products/{key}/versions", ["POST"]),
@@ -61,6 +65,7 @@ def test_the_app_has_exactly_these_routes(site: Path, tmp_path: Path) -> None:
         ("/api/products/{key}/versions/{version}/file", ["GET"]),
         ("/api/products/{key}/versions/{version}/minutes", ["GET"]),
         ("/api/session", ["GET"]),
+        ("/api/starter-steps/basic", ["POST"]),
     ]
 
 

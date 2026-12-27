@@ -147,3 +147,34 @@ export async function goToDark(page: Page) {
   await page.getByRole('button', { name: 'Dark', exact: true }).click()
   await page.waitForFunction(() => document.documentElement.classList.contains('dark'))
 }
+
+// For a failed sideways-scroll check: walks down from the body, at each level hiding one child at a time, and follows
+// the child whose hiding brings the page's width back to the window, naming each box on that path (tag, test id,
+// class, its box's left and right edges and its scroll width). Everything hidden is shown again before it returns.
+export async function wideElements(page: Page) {
+  return page.evaluate(() => {
+    const wide = () => document.documentElement.scrollWidth > window.innerWidth
+    const path: object[] = []
+    let at: Element = document.body
+    for (let depth = 0; depth < 40 && wide(); depth++) {
+      let next: HTMLElement | null = null
+      for (const child of [...at.children] as HTMLElement[]) {
+        const before = child.style.display
+        child.style.display = 'none'
+        const fits = !wide()
+        child.style.display = before
+        if (fits) {
+          next = child
+          break
+        }
+      }
+      if (!next)
+        break
+      const box = next.getBoundingClientRect()
+      path.push({ tag: next.tagName.toLowerCase(), testid: next.getAttribute('data-testid'), class: next.getAttribute('class'),
+        left: Math.round(box.left), right: Math.round(box.right), scroll: next.scrollWidth })
+      at = next
+    }
+    return path
+  })
+}

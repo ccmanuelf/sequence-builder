@@ -17,7 +17,7 @@ type Messages = typeof en
 interface GuideSection { title: string, [key: string]: unknown }
 const sectionsOf = (messages: Messages) => messages.guide.sections as unknown as Record<string, GuideSection>
 
-const blank = { operation: '', phase: '', kind: '', predecessors: '', basic: '', machineRun: '', timeBasis: 'per_piece', method: 'typed', codes: '', tmu: '', mods: '', rpm: '', density: '', lengthUnit: '' }
+const blank = { operation: '', phase: '', kind: '', predecessors: '', basic: '', machineRun: '', timeBasis: 'per_piece', method: 'typed', codes: '', tmu: '', mods: '', rpm: '', density: '', lengthUnit: '', machineTool: '', stitchClass: '' }
 const rowsFrom = (ids: string[], steps: number[]): StepRow[] => ids.map((op_id, i) => ({ ...blank, op_id, step: steps[i]! }))
 
 // One sentence of an example: its step ids, its other whole numbers, and the button names it quotes.
@@ -81,12 +81,23 @@ describe.each(Object.entries(languages))('the guide\'s worked examples, in %s', 
   })
 })
 
+// The lists section names the editor's controls in quotes: each is the control's own label, so renaming one alone fails
+// here. Its worked example, the starter library's per-study sums, runs through the backend in
+// backend/tests/test_guide_lists.py.
+describe.each(Object.entries(languages))('the guide\'s lists section, in %s', (_locale, messages) => {
+  it('quotes the labels the page shows', () => {
+    const section = messages.guide.sections.lists
+    const quoted = [section.p1, section.p2].flatMap(text => [...text.matchAll(/"([^"]+)"/g)].map(match => match[1]))
+    expect(quoted).toEqual([messages.editor.other, messages.lists.heading, messages.editor.starterAdd])
+  })
+})
+
 describe('the guide\'s sections', () => {
   it('are the same in both languages, in the same order, each with a title and at least one paragraph', () => {
     const enSections = sectionsOf(en)
     const esSections = sectionsOf(es)
     expect(Object.keys(esSections)).toEqual(Object.keys(enSections))
-    expect(Object.keys(enSections)).toEqual(['versions', 'editor', 'download', 'allowances', 'timeSystems', 'gsd', 'mostModapts'])
+    expect(Object.keys(enSections)).toEqual(['versions', 'editor', 'download', 'allowances', 'timeSystems', 'gsd', 'mostModapts', 'lists'])
     for (const id of Object.keys(enSections)) {
       expect(Object.keys(esSections[id]!), id).toEqual(Object.keys(enSections[id]!))
       expect(Object.keys(enSections[id]!).filter(key => /^p\d+$/.test(key)).length, id).toBeGreaterThan(0)

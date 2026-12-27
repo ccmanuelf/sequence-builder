@@ -8,6 +8,10 @@ same product and number (which is how INSERT OR REPLACE would overwrite one). A 
 Libraries are kept the same way: one row per library loaded, never edited, removed or replaced. A library with the
 name and version of a stored one is the same library when its content is the same, and refused otherwise. The newest
 library loaded for a system is the one its codes are looked up in.
+
+The built-in lists and the starter step library (app/builtin_lists.py) are kept the same way: one row per version of
+each, never edited. Version 1 of each is the app's own, stored the first time the database opens; an edit saves the
+next number, based on the newest.
 """
 
 import json
@@ -18,7 +22,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from app import codes, libraries
+from app import builtin_lists, codes, libraries
 from app.sequence_file import read_sequence, write_sequence
 
 SCHEMA = """
@@ -53,6 +57,21 @@ BEGIN SELECT RAISE(ABORT, 'a loaded library is never removed'); END;
 CREATE TRIGGER IF NOT EXISTS library_is_never_replaced BEFORE INSERT ON library
 WHEN EXISTS (SELECT 1 FROM library WHERE name = NEW.name AND version = NEW.version)
 BEGIN SELECT RAISE(ABORT, 'a loaded library is never replaced'); END;
+CREATE TABLE IF NOT EXISTS list_version (
+    name TEXT NOT NULL,
+    version INTEGER NOT NULL,
+    based_on_version INTEGER,
+    saved_at TEXT NOT NULL,
+    content TEXT NOT NULL,
+    PRIMARY KEY (name, version)
+);
+CREATE TRIGGER IF NOT EXISTS list_version_is_never_edited BEFORE UPDATE ON list_version
+BEGIN SELECT RAISE(ABORT, 'a saved list version is never edited'); END;
+CREATE TRIGGER IF NOT EXISTS list_version_is_never_removed BEFORE DELETE ON list_version
+BEGIN SELECT RAISE(ABORT, 'a saved list version is never removed'); END;
+CREATE TRIGGER IF NOT EXISTS list_version_is_never_replaced BEFORE INSERT ON list_version
+WHEN EXISTS (SELECT 1 FROM list_version WHERE name = NEW.name AND version = NEW.version)
+BEGIN SELECT RAISE(ABORT, 'a saved list version is never replaced'); END;
 """
 
 # The app's version has one source, frontend/package.json.
@@ -86,6 +105,19 @@ class Storage:
         path.parent.mkdir(parents=True, exist_ok=True)
         with self._connect() as db:
             db.executescript(SCHEMA)
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                for name in builtin_lists.NAMES:
+                    if db.execute("SELECT 1 FROM list_version WHERE name = ?", (name,)).fetchone() is None:
+                        db.execute(
+                            "INSERT INTO list_version (name, version, based_on_version, saved_at, content) "
+                            "VALUES (?, 1, NULL, ?, ?)",
+                            (name, _now(), json.dumps(builtin_lists.SEED[name], ensure_ascii=False)),
+                        )
+                db.execute("COMMIT")
+            except BaseException:
+                db.execute("ROLLBACK")
+                raise
 
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:
@@ -257,3 +289,71 @@ class Storage:
             })
             in_use.add(system)
         return result
+
+    def _list_row(self, name: str, version: int, based_on: int | None, saved_at: str, content: str) -> dict[str, Any]:
+        row = {"name": name, "version": version, "based_on_version": based_on, "saved_at": saved_at,
+               "content": json.loads(content)}
+        if name == builtin_lists.STARTER:
+            row["studies"] = builtin_lists.studies(row["content"])
+        return row
+
+    def lists(self) -> list[dict[str, Any]]:
+        """The newest version of each built-in list and of the starter library, in the order builtin_lists names them."""
+        with self._connect() as db:
+            rows = {row[0]: row for row in db.execute(
+                "SELECT name, version, based_on_version, saved_at, content FROM list_version l WHERE version = "
+                "(SELECT MAX(version) FROM list_version WHERE name = l.name)").fetchall()}
+        return [self._list_row(*rows[name]) for name in builtin_lists.NAMES]
+
+    def list_versions(self, name: str) -> list[dict[str, Any]]:
+        """A list's versions, newest first, without their content."""
+        self._known(name)
+        with self._connect() as db:
+            rows = db.execute("SELECT version, based_on_version, saved_at FROM list_version WHERE name = ? "
+                              "ORDER BY version DESC", (name,)).fetchall()
+        return [{"version": v, "based_on_version": b, "saved_at": at} for v, b, at in rows]
+
+    def list_version(self, name: str, version: int) -> dict[str, Any]:
+        self._known(name)
+        with self._connect() as db:
+            row = db.execute("SELECT name, version, based_on_version, saved_at, content FROM list_version "
+                             "WHERE name = ? AND version = ?", (name, version)).fetchone()
+        if row is None:
+            raise NotFound(f"the list {name!r} has no version {version}")
+        return self._list_row(*row)
+
+    def save_list(self, name: str, content: Any, based_on_version: int) -> dict[str, Any]:
+        """Check a list's next version and save it. It must be based on the newest version, so an edit made on an older
+        one never hides a change saved since (Conflict)."""
+        self._known(name)
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                latest = db.execute("SELECT MAX(version) FROM list_version WHERE name = ?", (name,)).fetchone()[0]
+                if based_on_version != latest:
+                    raise Conflict(f"the list {name!r} is at version {latest}: open it again and make the change there")
+                if name == builtin_lists.STARTER:
+                    checked = builtin_lists.check_starter(content)
+                else:
+                    other = [n for n in builtin_lists.PHASE_LISTS if n != name]
+                    keys: set[str] = set()
+                    if name in builtin_lists.PHASE_LISTS:
+                        newest = db.execute("SELECT content FROM list_version WHERE name = ? ORDER BY version DESC "
+                                            "LIMIT 1", (other[0],)).fetchone()
+                        keys = {entry["key"] for entry in json.loads(newest[0])["entries"]}
+                    checked = builtin_lists.check_entries(name, content, keys)
+                saved_at = _now()
+                db.execute(
+                    "INSERT INTO list_version (name, version, based_on_version, saved_at, content) VALUES (?, ?, ?, ?, ?)",
+                    (name, latest + 1, latest, saved_at, json.dumps(checked, ensure_ascii=False)),
+                )
+                db.execute("COMMIT")
+            except BaseException:
+                db.execute("ROLLBACK")
+                raise
+        return self.list_version(name, latest + 1)
+
+    @staticmethod
+    def _known(name: str) -> None:
+        if name not in builtin_lists.NAMES:
+            raise NotFound(f"no list {name!r}")
