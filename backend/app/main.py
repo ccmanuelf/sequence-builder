@@ -11,7 +11,7 @@ from fastapi import Body, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from app import builtin_lists, codes, exports, handoff, studies
+from app import builtin_lists, codes, exports, handoff, studies, teardowns
 from app.allowances import exact, minutes
 from app.libraries import SYSTEMS, LibraryError, read_library
 from app.sequence_file import MAX_FILE_BYTES, SequenceFileError, read_sequence
@@ -46,6 +46,13 @@ def may_approve_study(session: dict[str, str]) -> bool:
     """Whether this session may approve a Self-doc study, which saves a new version with the step measured. SPEC S4
     names the supervisor as the default owner, and an engineer where that role is on. In solo mode, the only mode so
     far, the one user is Admin and does every step, so it may; team mode (SB11) puts the supervisor's check here."""
+    return session["role"] == "admin"
+
+
+def may_save_teardown(session: dict[str, str]) -> bool:
+    """Whether this session may save a teardown, which saves a new version with its seams as draft steps. SPEC S5 names
+    the supervisor or planner as the default owner. In solo mode, the only mode so far, the one user is Admin and does
+    every step, so it may; team mode (SB11) puts the supervisor's and planner's check here."""
     return session["role"] == "admin"
 
 
@@ -116,6 +123,10 @@ def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None,
 
     @app.exception_handler(handoff.HandoffError)
     def handoff_refused(_request: Any, exc: handoff.HandoffError) -> JSONResponse:
+        return JSONResponse(status_code=422, content={"errors": exc.errors})
+
+    @app.exception_handler(teardowns.TeardownError)
+    def teardown_refused(_request: Any, exc: teardowns.TeardownError) -> JSONResponse:
         return JSONResponse(status_code=422, content={"errors": exc.errors})
 
     @app.exception_handler(studies.StudyError)
@@ -438,27 +449,26 @@ def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None,
     def study(study_id: int) -> dict[str, Any]:
         return study_answer(found_study(study_id))
 
-    @app.put("/api/studies/{study_id}/video")
-    async def upload_video(study_id: int, request: Request) -> dict[str, Any]:
-        # The video's bytes as the browser sends them, written to a file beside the database as they arrive, so a
-        # large one is never held in memory; refused past the limit, with nothing kept.
+    async def receive_video(kind: str, item_id: int, request: Request) -> dict[str, Any]:
+        """A study's or teardown's video, its bytes as the browser sends them, written to a file beside the database as
+        they arrive, so a large one is never held in memory; refused past the limit, with nothing kept. Returns the
+        stored row."""
         if not video_upload:
             raise upload_off()
-        found_study(study_id)
         try:
-            storage.check_video_slot(study_id)
+            storage.check_video_slot(item_id, kind)
         except Conflict as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
-        kind = (request.headers.get("content-type") or "").split(";")[0].strip().lower()
-        if kind not in VIDEO_TYPES:
-            raise HTTPException(status_code=415, detail=f"a video of type {handoff.show(kind or 'none')} is not taken: "
-                                                        "upload an MP4, MOV or WebM video")
+        kind_of = (request.headers.get("content-type") or "").split(";")[0].strip().lower()
+        if kind_of not in VIDEO_TYPES:
+            raise HTTPException(status_code=415, detail=f"a video of type {handoff.show(kind_of or 'none')} is not "
+                                                        "taken: upload an MP4, MOV or WebM video")
         limit = f"larger than {size_text(max_video_bytes)}"
         declared = request.headers.get("content-length")
         if declared is not None and declared.isdigit() and int(declared) > max_video_bytes:
             raise HTTPException(status_code=413, detail=f"the video is {limit}")
         storage.videos.mkdir(parents=True, exist_ok=True)
-        part = storage.videos / f"study-{study_id}-{uuid.uuid4().hex}.part"
+        part = storage.videos / f"{kind}-{item_id}-{uuid.uuid4().hex}.part"
         try:
             size, head = 0, b""
             with part.open("xb") as out:
@@ -471,23 +481,61 @@ def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None,
                     out.write(chunk)
             if size == 0:
                 raise HTTPException(status_code=422, detail="the video is empty")
-            if not _sniffed(head, kind):
-                raise HTTPException(status_code=415, detail=f"the file is not the {kind} video it says it is")
-            return study_answer(storage.attach_video(study_id, part, VIDEO_TYPES[kind]))
+            if not _sniffed(head, kind_of):
+                raise HTTPException(status_code=415, detail=f"the file is not the {kind_of} video it says it is")
+            return storage.attach_video(item_id, part, VIDEO_TYPES[kind_of], kind)
         except Conflict as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         finally:
             part.unlink(missing_ok=True)
 
+    def send_video(kind: str, item_id: int) -> FileResponse:
+        # Played back on the page, ranges included, while the study or teardown is open; gone once it is closed.
+        path = storage.video_path(item_id, kind)
+        if path is None or not path.is_file():
+            raise HTTPException(status_code=404, detail=f"{kind} {item_id} has no video")
+        media = next(media for media, suffix in VIDEO_TYPES.items() if path.suffix == suffix)
+        return FileResponse(path, media_type=media)
+
+    async def receive_still(request: Request) -> bytes:
+        """A mark's still as the browser sends it: a JPEG of at most MAX_STILL_BYTES."""
+        if (request.headers.get("content-type") or "").split(";")[0].strip().lower() != "image/jpeg":
+            raise HTTPException(status_code=415, detail="a still is a JPEG image")
+        raw = bytearray()
+        async for chunk in request.stream():
+            raw.extend(chunk)
+            if len(raw) > MAX_STILL_BYTES:
+                raise HTTPException(status_code=413, detail=f"a still is larger than {MAX_STILL_BYTES // 1024} KB")
+        if raw[:3] != b"\xff\xd8\xff":
+            raise HTTPException(status_code=415, detail="the still is not a JPEG image")
+        return bytes(raw)
+
+    def send_still(kind: str, item_id: int, number: int) -> Response:
+        try:
+            return Response(content=storage.still(item_id, number, kind), media_type="image/jpeg")
+        except NotFound as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    def discarded(kind: str, item_id: int) -> dict[str, Any]:
+        # An open study or teardown removed with its marks, stills and video (the page asks first); a closed one is
+        # kept as it is.
+        try:
+            storage.discard(item_id, kind)
+        except Conflict as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return {"discarded": item_id}
+
+    @app.put("/api/studies/{study_id}/video")
+    async def upload_video(study_id: int, request: Request) -> dict[str, Any]:
+        if not video_upload:
+            raise upload_off()
+        found_study(study_id)
+        return study_answer(await receive_video("study", study_id, request))
+
     @app.get("/api/studies/{study_id}/video")
     def study_video(study_id: int) -> FileResponse:
-        # Played back on the study page, ranges included, while the study is open; gone once it is approved.
         found_study(study_id)
-        path = storage.video_path(study_id)
-        if path is None or not path.is_file():
-            raise HTTPException(status_code=404, detail=f"study {study_id} has no video")
-        kind = next(kind for kind, suffix in VIDEO_TYPES.items() if path.suffix == suffix)
-        return FileResponse(path, media_type=kind)
+        return send_video("study", study_id)
 
     @app.put("/api/studies/{study_id}")
     def mark_study(study_id: int, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
@@ -503,17 +551,9 @@ def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None,
     @app.put("/api/studies/{study_id}/stills/{cycle}")
     async def put_still(study_id: int, cycle: int, request: Request) -> dict[str, Any]:
         found_study(study_id)
-        if (request.headers.get("content-type") or "").split(";")[0].strip().lower() != "image/jpeg":
-            raise HTTPException(status_code=415, detail="a still is a JPEG image")
-        raw = bytearray()
-        async for chunk in request.stream():
-            raw.extend(chunk)
-            if len(raw) > MAX_STILL_BYTES:
-                raise HTTPException(status_code=413, detail=f"a still is larger than {MAX_STILL_BYTES // 1024} KB")
-        if raw[:3] != b"\xff\xd8\xff":
-            raise HTTPException(status_code=415, detail="the still is not a JPEG image")
+        raw = await receive_still(request)
         try:
-            return study_answer(storage.put_still(study_id, cycle, bytes(raw)))
+            return study_answer(storage.put_still(study_id, cycle, raw))
         except NotFound as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         except Conflict as exc:
@@ -521,21 +561,12 @@ def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None,
 
     @app.get("/api/studies/{study_id}/stills/{cycle}")
     def still(study_id: int, cycle: int) -> Response:
-        try:
-            return Response(content=storage.still(study_id, cycle), media_type="image/jpeg")
-        except NotFound as exc:
-            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        return send_still("study", study_id, cycle)
 
     @app.delete("/api/studies/{study_id}")
     def discard_study(study_id: int) -> dict[str, Any]:
-        # An open study removed with its marks, ratings, stills and video (the page asks first); an approved one is
-        # kept as it is.
         found_study(study_id)
-        try:
-            storage.discard_study(study_id)
-        except Conflict as exc:
-            raise HTTPException(status_code=409, detail=str(exc)) from exc
-        return {"discarded": study_id}
+        return discarded("study", study_id)
 
     @app.post("/api/studies/{study_id}/approve", status_code=201)
     def approve_study(study_id: int, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
@@ -548,6 +579,130 @@ def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None,
         except Conflict as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         return {"version": saved, "study": study_answer(approved)}
+
+    # The table-mode teardown (SPEC S5, AC6; app/teardowns.py, the figures; app/storage.py, how it is kept). Its video,
+    # stills and discard go through the study's own code above.
+
+    def teardown_answer(found: dict[str, Any]) -> dict[str, Any]:
+        """A teardown as the page shows it: what is kept, each seam with its figures once filled in, and what a seam
+        may take (its phases, the newest GSD library's codes and the newest starter library's steps that are handling,
+        app/teardowns.py, HANDLING_KINDS)."""
+        context = storage.teardown_context(found)
+        settings = context["settings"]
+        seams = []
+        for n, seam in enumerate(found["seams"], start=1):
+            row = {"n": n, **seam, "figures": None}
+            if found["status"] == "saved":
+                # The figures the save worked out, kept with the seam (app/storage.py, save_teardown).
+                row["figures"] = seam["figures"]
+            elif teardowns.filled(seam):
+                row["figures"] = teardowns.figures(seam, settings, context["library"], context["starter"])
+            seams.append(row)
+        library = context["library"]
+        return {**found, "video": found["video"] is not None, "seams": seams,
+                "complete": bool(seams) and all(row["figures"] is not None and not row["figures"]["errors"]
+                                                for row in seams),
+                "settings": {key: settings[key] for key in ("pace_level", "speed_term", "personal_fatigue_percent",
+                                                            "machine_delay_percent")},
+                "phases": context["phases"],
+                "gsd_library": None if library is None else {"name": library["name"], "version": library["version"],
+                                                             "codes": context["gsd_codes"]},
+                "starter_steps": [{key: step[key] for key in ("key", "en", "es", "kind", "smv")}
+                                  for step in teardowns.handling_steps(context["starter"])]}
+
+    def found_teardown(teardown_id: int) -> dict[str, Any]:
+        try:
+            return storage.teardown(teardown_id)
+        except NotFound as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    def changed_teardown(change: Any) -> dict[str, Any]:
+        try:
+            return teardown_answer(change())
+        except NotFound as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except Conflict as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @app.get("/api/products/{key}/teardowns")
+    def product_teardowns(key: str) -> list[dict[str, Any]]:
+        return [teardown_answer(found) for found in storage.teardowns(key)]
+
+    @app.get("/api/teardowns")
+    def new_product_teardowns() -> list[dict[str, Any]]:
+        # The teardowns that start a new product, for the products screen, where they are started and found again.
+        return [teardown_answer(found) for found in storage.new_product_teardowns()]
+
+    @app.post("/api/products/{key}/teardowns", status_code=201)
+    def new_teardown(key: str, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        # Of a saved version ({"version"}), or starting a new product ({"product_name", "settings"}).
+        if not video_upload:
+            raise upload_off()
+        return changed_teardown(lambda: storage.create_teardown(key, body.get("version"), body.get("product_name"),
+                                                                body.get("settings")))
+
+    @app.get("/api/teardowns/{teardown_id}")
+    def teardown(teardown_id: int) -> dict[str, Any]:
+        return teardown_answer(found_teardown(teardown_id))
+
+    @app.put("/api/teardowns/{teardown_id}/video")
+    async def upload_teardown_video(teardown_id: int, request: Request) -> dict[str, Any]:
+        if not video_upload:
+            raise upload_off()
+        found_teardown(teardown_id)
+        return teardown_answer(await receive_video("teardown", teardown_id, request))
+
+    @app.get("/api/teardowns/{teardown_id}/video")
+    def teardown_video(teardown_id: int) -> FileResponse:
+        found_teardown(teardown_id)
+        return send_video("teardown", teardown_id)
+
+    @app.post("/api/teardowns/{teardown_id}/seams")
+    def mark_seam(teardown_id: int, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        # A seam marked on playback, at the video's time in seconds; its still follows (the stills route).
+        found_teardown(teardown_id)
+        return changed_teardown(lambda: storage.add_seam(teardown_id, body.get("mark")))
+
+    @app.delete("/api/teardowns/{teardown_id}/seams/last")
+    def undo_seam(teardown_id: int) -> dict[str, Any]:
+        found_teardown(teardown_id)
+        return changed_teardown(lambda: storage.undo_seam(teardown_id))
+
+    @app.put("/api/teardowns/{teardown_id}/seams/{n}")
+    def fill_seam(teardown_id: int, n: int, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        # A seam's details: its step name and phase, its measured length and unit, its sewing inputs and handling.
+        found_teardown(teardown_id)
+        return changed_teardown(lambda: storage.fill_seam(teardown_id, n, body))
+
+    @app.put("/api/teardowns/{teardown_id}/stills/{n}")
+    async def put_teardown_still(teardown_id: int, n: int, request: Request) -> dict[str, Any]:
+        found_teardown(teardown_id)
+        raw = await receive_still(request)
+        return changed_teardown(lambda: storage.put_teardown_still(teardown_id, n, raw))
+
+    @app.get("/api/teardowns/{teardown_id}/stills/{n}")
+    def teardown_still(teardown_id: int, n: int) -> Response:
+        return send_still("teardown", teardown_id, n)
+
+    @app.delete("/api/teardowns/{teardown_id}")
+    def discard_teardown(teardown_id: int) -> dict[str, Any]:
+        found_teardown(teardown_id)
+        return discarded("teardown", teardown_id)
+
+    @app.post("/api/teardowns/{teardown_id}/save", status_code=201)
+    def save_teardown(teardown_id: int, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        # Saves the seams as draft steps tagged derived, as the next version or a new product's version 1, and deletes
+        # the video (SPEC S5, AC6).
+        if not may_save_teardown(current_session()):
+            raise HTTPException(status_code=403, detail="only the teardown's owner saves it")
+        found_teardown(teardown_id)
+        try:
+            saved, kept = storage.save_teardown(teardown_id, body.get("lang", "en"))
+        except NotFound as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except Conflict as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return {"version": saved, "teardown": teardown_answer(kept)}
 
     # Mounted last, so it can't shadow a route. A missing folder stops the server at startup: build the frontend first.
     app.mount("/", StaticFiles(directory=frontend_dist, html=True), name="frontend")

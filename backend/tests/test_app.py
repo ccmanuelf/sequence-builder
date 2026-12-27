@@ -64,6 +64,8 @@ def test_the_app_has_exactly_these_routes(site: Path, tmp_path: Path) -> None:
         ("/api/products/{key}/imports", ["POST"]),
         ("/api/products/{key}/studies", ["GET"]),
         ("/api/products/{key}/studies", ["POST"]),
+        ("/api/products/{key}/teardowns", ["GET"]),
+        ("/api/products/{key}/teardowns", ["POST"]),
         ("/api/products/{key}/versions", ["GET"]),
         ("/api/products/{key}/versions", ["POST"]),
         ("/api/products/{key}/versions/{version}", ["GET"]),
@@ -83,6 +85,17 @@ def test_the_app_has_exactly_these_routes(site: Path, tmp_path: Path) -> None:
         ("/api/studies/{study_id}/stills/{cycle}", ["PUT"]),
         ("/api/studies/{study_id}/video", ["GET"]),
         ("/api/studies/{study_id}/video", ["PUT"]),
+        ("/api/teardowns", ["GET"]),
+        ("/api/teardowns/{teardown_id}", ["DELETE"]),
+        ("/api/teardowns/{teardown_id}", ["GET"]),
+        ("/api/teardowns/{teardown_id}/save", ["POST"]),
+        ("/api/teardowns/{teardown_id}/seams", ["POST"]),
+        ("/api/teardowns/{teardown_id}/seams/last", ["DELETE"]),
+        ("/api/teardowns/{teardown_id}/seams/{n}", ["PUT"]),
+        ("/api/teardowns/{teardown_id}/stills/{n}", ["GET"]),
+        ("/api/teardowns/{teardown_id}/stills/{n}", ["PUT"]),
+        ("/api/teardowns/{teardown_id}/video", ["GET"]),
+        ("/api/teardowns/{teardown_id}/video", ["PUT"]),
     ]
 
 

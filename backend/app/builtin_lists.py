@@ -339,6 +339,18 @@ ALLOWANCE_FIELDS = ("personal_fatigue_percent", "machine_delay_percent")
 MAX_PERCENT = 100  # the format's limit on each allowance (format v1, settings)
 
 
+def starter_basic_minutes(smv: int | float, kind: str, settings: dict[str, Any]) -> tuple[Fraction, Decimal]:
+    """A starter step's basic minutes, exact, and its allowance factor (its own kind's, in these settings): the SMV ÷
+    that factor while STARTER_FIGURE_IS_SMV holds, else the SMV unchanged. The one place the rule is applied, for a
+    step added in the step editor (starter_basic) and for a teardown's handling (app/teardowns.py). Raises
+    allowances.NoRule when no allowance rule applies."""
+    operation = {"kind": kind}
+    factor = allowances.allowance_factor(operation, settings)
+    basic = allowances.basic_from_allowed(smv, operation, settings) if STARTER_FIGURE_IS_SMV \
+        else Fraction(allowances.exact(smv))
+    return basic, factor
+
+
 def starter_basic(body: Any) -> dict[str, Any]:
     """A starter step's basic minutes for one step of a version: its SMV ÷ the step's allowance factor in that
     version's settings (app/allowances.py, basic_from_allowed), stored by the figure rule (app/gsd.py, FIGURE_RULE:
@@ -365,11 +377,8 @@ def starter_basic(body: Any) -> dict[str, Any]:
     if found:
         raise ListError(found)
     smv = body["smv"]
-    operation = {"kind": kind}
     try:
-        factor = allowances.allowance_factor(operation, settings)
-        basic = allowances.basic_from_allowed(smv, operation, settings) if STARTER_FIGURE_IS_SMV \
-            else Fraction(allowances.exact(smv))
+        basic, factor = starter_basic_minutes(smv, kind, settings)
     except allowances.NoRule as exc:
         raise ListError([str(exc)]) from exc
     stored = gsd.stored(basic, "minutes")

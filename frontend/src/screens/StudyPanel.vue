@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import type { Features, Operation, SelfDocStudy as Study, Session } from '@/lib/api'
 import type { Rating } from '@/lib/study'
-import { IconArrowBackUp, IconCircleCheck, IconFlag, IconTrash, IconUpload } from '@tabler/icons-vue'
+import { IconCircleCheck } from '@tabler/icons-vue'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import DiscardConfirm from '@/components/capture/DiscardConfirm.vue'
+import VideoCapture from '@/components/capture/VideoCapture.vue'
 import { api, ApiError, mayApproveStudy } from '@/lib/api'
 import { showExact } from '@/lib/steps'
 import { captureStill } from '@/lib/still'
@@ -28,10 +30,7 @@ const current = ref<Study | null>(null)
 const errors = ref<string[]>([])
 const busy = ref(false)
 const picked = ref('')
-const file = ref<File | null>(null)
-const video = ref<HTMLVideoElement | null>(null)
 const approvedNow = ref<number | null>(null)
-const discarding = ref(false)
 const discardedNow = ref<number | null>(null)
 // Bumped each time a still is taken, so its picture is fetched again.
 const taken = ref(0)
@@ -77,9 +76,8 @@ const start = () => run(async () => {
   discardedNow.value = null
 })
 
-const upload = () => run(async () => {
-  if (file.value)
-    keep(await api.uploadVideo(current.value!.id, file.value))
+const upload = (file: File) => run(async () => {
+  keep(await api.uploadVideo(current.value!.id, file))
 })
 
 function marking(study: Study) {
@@ -87,11 +85,8 @@ function marking(study: Study) {
 }
 
 // A mark at the video's current time, with its still, taken from the frame shown and numbered as the mark is.
-const mark = () => run(async () => {
+const mark = (element: HTMLVideoElement) => run(async () => {
   const study = current.value!
-  const element = video.value
-  if (!element)
-    return
   const marks = withMark(study.marks, element.currentTime, study.cycles)
   if (!marks) {
     errors.value = [t('study.notAfter')]
@@ -147,13 +142,11 @@ const discard = () => run(async () => {
   await api.discardStudy(id)
   studies.value = studies.value.filter(row => row.id !== id)
   current.value = null
-  discarding.value = false
   discardedNow.value = id
 })
 
 function choose(row: Study) {
   current.value = row
-  discarding.value = false
   discardedNow.value = null
 }
 
@@ -228,35 +221,25 @@ onMounted(() => run(async () => {
         {{ t(current.wide_spread ? 'study.approvedWide' : 'study.approved', { n: current.approved_version }) }}
       </p>
 
-      <!-- Upload: the video recorded with the phone's own camera, from this device. -->
-      <div v-if="open && !current.video && features?.video_upload" class="flex flex-wrap items-end gap-2">
-        <label class="flex flex-col gap-1">
-          <span class="text-label">{{ t('study.video', { size: maxSize }) }}</span>
-          <input
-            type="file"
-            :accept="features.video_types.join(',')"
-            data-testid="study-file"
-            @change="file = ($event.target as HTMLInputElement).files?.[0] ?? null"
-          >
-        </label>
-        <button type="button" class="obtn" :disabled="busy || !file" data-testid="study-upload" @click="upload">
-          <IconUpload class="ic" aria-hidden="true" />{{ t('study.upload') }}
-        </button>
-      </div>
-
-      <!-- Marking on playback. -->
-      <div v-if="open && current.video" class="flex flex-col gap-2">
-        <video ref="video" class="player" :src="api.videoUrl(current.id)" controls playsinline preload="auto" muted data-testid="study-video" :aria-label="t('study.player')" />
-        <p data-testid="study-marks">{{ t('study.marks', { n: current.marks.length, m: current.marks_needed, cycles: current.cycles }) }}</p>
-        <div class="flex flex-wrap gap-2">
-          <button type="button" class="obtn" :disabled="busy || current.marks.length >= current.marks_needed" data-testid="study-mark" @click="mark">
-            <IconFlag class="ic" aria-hidden="true" />{{ t('study.mark') }}
-          </button>
-          <button type="button" class="obtn" :disabled="busy || !current.marks.length" @click="undo">
-            <IconArrowBackUp class="ic" aria-hidden="true" />{{ t('study.undo') }}
-          </button>
-        </div>
-      </div>
+      <VideoCapture
+        prefix="study"
+        :open="open"
+        :has-video="current.video"
+        :upload-on="features?.video_upload === true"
+        :types="features?.video_types ?? []"
+        :max-size="maxSize"
+        :src="api.videoUrl(current.id)"
+        :busy="busy"
+        :can-mark="current.marks.length < current.marks_needed"
+        :can-undo="current.marks.length > 0"
+        :mark-label="t('study.mark')"
+        :undo-label="t('study.undo')"
+        :player-label="t('study.player')"
+        :status="t('study.marks', { n: current.marks.length, m: current.marks_needed, cycles: current.cycles })"
+        @upload="upload"
+        @mark="mark"
+        @undo="undo"
+      />
 
       <!-- The rating, with its short guide in words. -->
       <fieldset class="flex flex-col gap-2">
@@ -352,22 +335,16 @@ onMounted(() => run(async () => {
       </template>
 
       <!-- Discard: an open study removed with its video, marks, ratings and stills, after one question. -->
-      <template v-if="open">
-        <div v-if="!discarding">
-          <button type="button" class="obtn" :disabled="busy" data-testid="study-discard" @click="discarding = true">
-            <IconTrash class="ic" aria-hidden="true" />{{ t('study.discard') }}
-          </button>
-        </div>
-        <div v-else role="group" aria-labelledby="discard-question" class="flex flex-col gap-2" data-testid="study-discard-confirm">
-          <p id="discard-question">{{ t('study.discardConfirm', { n: current.id }) }}</p>
-          <div class="flex flex-wrap gap-2">
-            <button type="button" class="obtn" :disabled="busy" data-testid="study-discard-yes" @click="discard">
-              {{ t('study.discardYes', { n: current.id }) }}
-            </button>
-            <button type="button" class="obtn" :disabled="busy" @click="discarding = false">{{ t('study.discardNo') }}</button>
-          </div>
-        </div>
-      </template>
+      <DiscardConfirm
+        v-if="open"
+        prefix="study"
+        :busy="busy"
+        :label="t('study.discard')"
+        :question="t('study.discardConfirm', { n: current.id })"
+        :yes="t('study.discardYes', { n: current.id })"
+        :no="t('study.discardNo')"
+        @confirm="discard"
+      />
       <p v-if="approvedNow !== null && current.status === 'approved'" role="status" data-testid="study-saved">
         {{ t('study.saved', { n: approvedNow, id: current.op_id }) }}
       </p>
@@ -379,7 +356,6 @@ onMounted(() => run(async () => {
 .study { border: 1px solid var(--border); border-radius: var(--radius-md); padding: 16px; overflow-wrap: anywhere; }
 th, td { padding: 6px 12px 6px 0; border-bottom: 1px solid var(--border); vertical-align: middle; }
 th { font-weight: 600; color: var(--muted-foreground); }
-.player { width: 100%; max-width: 640px; background: var(--secondary); border-radius: var(--radius-md); }
 .still { width: 96px; height: auto; border-radius: 4px; }
 .math { font-variant-numeric: tabular-nums; }
 .warn { padding: 8px 12px; border-left: 4px solid var(--destructive); background: var(--secondary); border-radius: 0 8px 8px 0; }

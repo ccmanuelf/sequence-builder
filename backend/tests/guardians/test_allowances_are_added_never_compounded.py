@@ -39,6 +39,8 @@ EXCEPTIONS = [
      "the User Guide's GSD sewing term: the guide factor M (1.2) times the speed term (1.01), not allowances"),
     ("frontend/src/locales/en.json", "((3.33) × (1.25) × (1.2) × (1.08))",
      "the User Guide's GSD sewing term: the length 1.25 times the guide factor M (1.2), not allowances"),
+    ("frontend/src/locales/en.json", "((5) × (20) × (1.2) × (1.03))",
+     "the User Guide's teardown sewing term: the guide factor M (1.2) times the speed term (1.03), not allowances"),
     ("frontend/src/locales/en.json", "((12) × ((0.129) ÷ (0.036)))",
      "the User Guide's MODAPTS TMU: 0.129 s per MOD over 0.036 s per TMU, not a fraction of the hour"),
 ]
