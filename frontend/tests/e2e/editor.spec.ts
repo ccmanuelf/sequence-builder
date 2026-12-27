@@ -1,6 +1,7 @@
 import type { Locator, Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
+import { wideElements } from './helpers'
 
 // The step editor through the real wiring: the page, the grid, the API, the format v1 reader and SQLite. Each test
 // makes its own product, so the tests don't depend on each other.
@@ -228,6 +229,6 @@ test.describe('at phone width', () => {
     await page.getByRole('button', { name: 'Agregar un paso' }).click()
     await expect(cell(page, 'S20', 'op_id')).toHaveText('S20')
     const sideways = () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
-    expect(await sideways()).toBeLessThanOrEqual(0)
+    expect(await sideways(), JSON.stringify(await wideElements(page))).toBeLessThanOrEqual(0)
   })
 })
