@@ -38,8 +38,24 @@ which already hold their allowances, so, by the app's own rule, decided with the
 as SMV ÷ its allowance factor (`backend/app/allowances.py`), stored by the figure rule. The step's notes name its
 study. The lists and the starter library
 are edited in "Lists and starter steps", and each edit is saved as that list's next version, never changing an older
-one. No measured times ship in the starter library yet: none from the owner's own records (SPEC D5b) are in it. What
-the app will do, and how it is checked, is in [`SPEC.md`](SPEC.md).
+one. No measured times ship in the starter library yet: none from the owner's own records (SPEC D5b) are in it.
+"Import from a calculator", in the step editor, reads a hand-off file saved by the
+[embroidery](https://github.com/ccmanuelf/embroidery-calculator),
+[thread consumption](https://github.com/ccmanuelf/thread-consumption-calculator) or
+[panel harness](https://github.com/ccmanuelf/panel-harness-calculator) calculator, in `backend/app/handoff.py`, one
+reader per calculator. The file names no product, so the person importing it picks where each line lands: a work line
+as a new step, with method calculator, the calculator's name and version and the line's source, or as new minutes for a
+step imported from the same calculator; a material line on a step or on none, into the version's material list
+(item, quantity per piece, unit, calculator); or either left out ("Not imported"), named in the version's note. An
+imported step's minutes are read-only, in the grid and to the backend. Embroidery's minutes are basic minutes; the
+panel harness calculator's already hold its allowance, so, by the app's rule (`HARNESS_FIGURE_IS_ALLOWED`), they are
+the step's allowed minutes and its basic minutes are worked back from them. Importing a new run saves the next version;
+its material lines replace that calculator's earlier ones on the steps it lands on, and on no step only when it brings
+lines on no step. Removing a step removes its material lines. Material lines given for a whole order are divided by its
+pieces; the embroidery calculator's cones, sheets and bobbins are rounded up for the order, so they read high per
+piece. A file with a rate
+or cost key, from another calculator or of a newer hand-off format version is refused by name. What the app will do,
+and how it is checked, is in [`SPEC.md`](SPEC.md).
 
 ## The sequence file
 
@@ -47,13 +63,16 @@ One JSON file holds one saved version of one product's sequence. The Sequence bu
 [ALB-SAM](https://github.com/ccmanuelf/alb-sam), the line balancing app, reads it.
 
 - `format/sequence-v1.schema.json` is the format, as a JSON Schema (draft 2020-12).
-- `format/examples/valid/` holds four full examples; `format/examples/invalid/` holds files a reader must refuse.
+- `format/examples/valid/` holds five full examples; `format/examples/invalid/` holds files a reader must refuse.
   The values in `format/examples/` are made up to show the format; none of them was measured.
 - `backend/app/sequence_file.py` reads, checks and writes the file. Beyond the schema it checks that each
   `op_id` and phase key appears once, that every phase and predecessor named exists, that predecessors form no
   loop, and that numbers are finite and dates carry a time zone.
 
-The file stores basic minutes and the settings (pace level, speed term, allowances). Readers work out allowed
+The file stores basic minutes and the settings (pace level, speed term, allowances), and may hold a material list
+(`materials`): each line's item, unit, quantity per piece and source, and, for a line from a calculator import, the
+calculator (name and version) and the step it belongs to (`op_id`), which must be in the file. A step with method
+`calculator` names its calculator, and only such a step does. Readers work out allowed
 minutes from those settings; the format has no field for allowed minutes. A step timed by a time system also stores
 its `codes`, its `tmu` sum, `checked` and the `library` (name and version) they were worked out with, as the
 Sequence builder worked them out when it saved the version. A GSD step also stores its `sewing` inputs: `rpm`,
@@ -187,6 +206,21 @@ conserva su SMV como sus minutos permitidos: sus minutos básicos se calculan co
 guardan con la regla de cifras. Las notas del paso nombran su estudio. Las listas y la biblioteca se editan en "Listas y pasos iniciales", y cada edición se guarda como la
 siguiente versión de esa lista. Todavía no se incluyen tiempos medidos en la biblioteca inicial: ninguno de los
 registros propios del propietario (SPEC D5b).
+"Importar de una calculadora", en el editor de pasos, lee un archivo de traspaso que guardó la calculadora de bordado,
+de consumo de hilo o de arneses de tablero (enlaces arriba), en `backend/app/handoff.py`. El archivo no nombra ningún
+producto, así que quien lo importa elige dónde queda cada línea: una línea de trabajo como paso nuevo, con método
+calculadora, el nombre y la versión de la calculadora y el origen de la línea, o como minutos nuevos de un paso
+importado de la misma calculadora; una línea de material en un paso o en ninguno, en la lista de materiales de la
+versión; o dejarla fuera ("No se importa"), lo que nombra la nota de la versión. Los minutos de un paso importado son
+de solo lectura, en la tabla y para el backend. Los de bordado son minutos básicos; los de arneses de tablero ya
+incluyen su tolerancia, así que, por la regla de la aplicación (`HARNESS_FIGURE_IS_ALLOWED`), son los minutos
+permitidos del paso y sus minutos básicos se calculan hacia atrás. Importar una corrida nueva guarda la siguiente
+versión, y sus líneas de material reemplazan las anteriores de esa calculadora en los pasos donde quedan, y en ningún
+paso solo cuando trae líneas sin paso. Quitar un paso quita sus líneas de material. Las líneas de material que se dan
+para toda una orden se dividen entre sus piezas; los conos, hojas y bobinas de bordado se redondean hacia arriba para
+la orden, así que por pieza resultan altos. Un
+archivo con una clave de tarifa o costo, de otra calculadora o de una versión más nueva del formato de traspaso se
+rechaza, nombrando la causa.
 Qué hará y cómo se revisa está en [`SPEC.md`](SPEC.md) (en inglés).
 
 - `format/sequence-v1.schema.json`: el formato, como JSON Schema.

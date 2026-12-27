@@ -260,7 +260,9 @@
     "modsSum": "MOD sum",
     "seconds": "Seconds",
     "mostModel": "The row's letters fit the model {name}.",
-    "modaptsPace": "By the app's own rule, decided with its owner on 2026-12-27, the pace level applies to MODs through their TMU, at 0.036 s per TMU, so a MODAPTS step and an MTM step with the same TMU take the same minutes."
+    "modaptsPace": "By the app's own rule, decided with its owner on 2026-12-27, the pace level applies to MODs through their TMU, at 0.036 s per TMU, so a MODAPTS step and an MTM step with the same TMU take the same minutes.",
+    "fromCalculator": "Basic minutes {n}, taken from {calculator}: imported, not worked out here.",
+    "fromCalculatorAllowed": "Allowed minutes {allowed}, taken from {calculator} with its own allowance included; basic minutes {basic} are worked back from them: allowed minutes ÷ allowance factor."
   },
   "guide": {
     "button": "Guide",
@@ -360,6 +362,13 @@
         "p1": "The step editor's phase, machine type and stitch class cells pick from built-in lists: phases per domain, generic machine types, and stitch classes by their ISO 4915 numbers. \"Type another…\" takes a value outside the list. An entry is saved by its English name. In \"Lists and starter steps\" you add, rename or remove an entry; saving keeps the list's next version and never changes an older one. A saved sequence keeps the names it was saved with.",
         "p2": "The starter library holds generic steps written from two public sample studies, each with the study's SMV, which already holds its allowances. Phase, kind and, where a study names no machine, machine type are the app's estimates. \"Add from starter library\" adds one as a step timed by estimate that keeps the SMV as its allowed minutes: its basic minutes are worked back from it with the version's allowances. No measured times ship yet.",
         "example": "Example: the first study, Rahman, Baten, Hoque and Mahmud (2023), gives 19 steps whose SMVs sum to 6.840 minutes, as it prints. The second, Aziz and Parvin (2019), gives 31 steps whose SMVs sum to 16.08 minutes; it prints 16.06. Added with the default allowances, each study's steps keep those sums as allowed minutes."
+      },
+      "imports": {
+        "title": "Imports from the calculators",
+        "p1": "\"Import from a calculator\", under \"Edit steps\", reads a hand-off file saved by the embroidery, thread consumption or panel harness calculator. The file names no product, so you pick where each line lands: a new step, new minutes for a step imported from the same calculator, a material line on a step or on none, or \"Not imported\", which the version's note names.",
+        "p2": "Imported minutes are read-only. A new run saves the next version; its material lines replace that calculator's earlier ones where they land. Removing a step removes its material lines.",
+        "p3": "Embroidery's minutes land as basic minutes; the panel harness's hold its allowance and land as allowed minutes. Thread consumption gives pounds or grams. Whole-order material lines are divided by the pieces; cones, sheets and bobbins, rounded up for the order, read high per piece. A file with a rate or cost, from another calculator or in a newer format is refused by name.",
+        "example": "Example: the embroidery calculator's example file gives 3.214339782655515 lb of bobbin thread for an order of 1500 pieces. Quantity per piece = ((3.214339782655515) ÷ (1500)) = 0.00214289318843701 lb."
       }
     }
   },
@@ -436,5 +445,52 @@
     "studyLine": "{citation}: {steps} of its {operations} operations are here, and their printed SMVs sum to {sum} minutes; the study prints {printed}. Retrieved {retrieved}.",
     "smvRule": "Each starter time is an SMV, which already holds its allowances. A step added to a sequence keeps its SMV as its allowed minutes: its basic minutes are worked back from it with the sequence's allowances. A study step's phase and kind are estimates.",
     "measured": "No measured times ship yet."
+  },
+  "imports": {
+    "heading": "Import from a calculator",
+    "help": "Pick a hand-off file that the embroidery, thread consumption or panel harness calculator saved. The file names no product: pick where each of its lines lands, then save the next version. Imported minutes are read-only.",
+    "file": "Hand-off file (JSON)",
+    "refused": "The file was not read:",
+    "summary": "{name} {version}, order {order} ({quantity} {unit}): {work} work lines, {materials} material lines.",
+    "flags": "The calculator's notes on this run",
+    "workLines": "Work lines",
+    "materialLines": "Material lines",
+    "everyWork": "Every work line lands as",
+    "everyKind": "Kind of every new step",
+    "everyMaterial": "Every material line belongs to",
+    "pickLands": "Pick where it lands",
+    "newStep": "A new step",
+    "replace": "New minutes for {id} · {operation}",
+    "landsOf": "Where {step} lands",
+    "kindOf": "Kind of step for {step}",
+    "line": "Line",
+    "lineFrom": "({area} · {resource})",
+    "minutesPerPiece": "Minutes per piece",
+    "source": "Source",
+    "lands": "Lands as",
+    "belongs": "Belongs to",
+    "belongsOf": "The step {item} belongs to",
+    "pickBelongs": "Pick its step, or none",
+    "noStep": "No step",
+    "newStepOf": "New step: {step} (work line {n})",
+    "stepOption": "{id} · {operation}",
+    "divided": "({quantity} ÷ {pieces} pieces)",
+    "save": "Import and save version {n}",
+    "fromCalculator": "Calculator: {calculator}",
+    "notImported": "Not imported",
+    "allowanceIncluded": "These minutes already hold the calculator's own allowance: each lands as the step's allowed minutes, and its basic minutes are worked back under this sequence's allowances."
+  },
+  "materials": {
+    "heading": "Material list",
+    "item": "Item",
+    "perPiece": "Quantity per piece",
+    "unit": "Unit",
+    "step": "Step",
+    "calculator": "Calculator",
+    "source": "Source",
+    "noStep": "None",
+    "dropped": "Saving version {n} leaves out these material lines, because their step was removed:",
+    "droppedLine": "{item}, {quantity} {unit} per piece (step {step})",
+    "roundedUp": "Rounded up for the whole order, so it reads high per piece."
   }
 }

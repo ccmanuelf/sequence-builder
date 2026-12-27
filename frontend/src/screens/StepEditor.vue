@@ -14,7 +14,8 @@ import { useBuiltinLists } from '@/composables/useBuiltinLists'
 import { api, ApiError, KINDS, LENGTH_UNITS, PACE_LEVELS, PHASE_LIST_NAMES, SPEED_TERMS, TIME_BASES } from '@/lib/api'
 import { entryList, keyFor, matchEntry, nameIn, phaseEntries, starterNote, starterOf, starterRow, storedName } from '@/lib/lists'
 import { SelectEditor } from '@/lib/selectEditor'
-import { addStep, allowanceText, ambiguousSteps, buildContent, EDITOR_METHODS, isAmbiguous, isCoded, isGsd, isModapts, minutesCell, moveStep, nextOpId, nextStep, readMinutes, removeStep, setCodesAnswer, setField, sewingOf, showExact, toRows, usedIds } from '@/lib/steps'
+import { addStep, allowanceText, ambiguousSteps, buildContent, droppedMaterials, EDITOR_METHODS, isAmbiguous, isCoded, isGsd, isImported, isModapts, minutesCell, moveStep, nextOpId, nextStep, readMinutes, removeStep, setCodesAnswer, setField, sewingOf, showExact, showMinutes, toRows, usedIds } from '@/lib/steps'
+import ImportPanel from '@/screens/ImportPanel.vue'
 import LibraryPanel from '@/screens/LibraryPanel.vue'
 import ListsPanel from '@/screens/ListsPanel.vue'
 
@@ -31,8 +32,13 @@ import ListsPanel from '@/screens/ListsPanel.vue'
 // outside them, which the format allows (any text; a typed phase is added to the sequence's phases under a key made
 // from its name). "Add from starter library" adds a starter step as a step timed by estimate (SPEC D4, D5), whose basic
 // minutes the backend works back from the step's SMV with the allowances typed here, so its allowed minutes are the SMV.
+// "Import from a calculator" places a calculator's hand-off file in the sequence and saves it as the next version
+// (SPEC S7). A step imported from a calculator shows its calculator, and its minutes, machine run time, time system and
+// time basis are not typed; its material lines go with it if it is removed, which the editor says before the save.
 const props = defineProps<{ productKey: string, opened: SequenceFile, next: number }>()
 const emit = defineEmits<{ saved: [version: number], cancel: [] }>()
+const typedHere = (p: { data?: StepRow }) => !isImported(p.data)
+const onTyped = { editable: typedHere, cellClassRules: { 'ds-editable': typedHere } }
 
 const { t, te, locale } = useI18n()
 
@@ -213,16 +219,24 @@ const columns = computed<ColDef[]>(() => {
       },
     }, value => textShown(name, value))),
     { field: 'predecessors', headerName: t('editor.predecessors'), sortable: false, ...editableColumn },
-    selectColumn('timeBasis', {
-      groups: () => [{ options: TIME_BASES.map(basis => ({ value: basis, label: basisWord(basis) })) }],
-      placeholder: () => t('allowances.timeBasis'),
-      label: () => t('allowances.timeBasis'),
-    }, basisWord),
-    selectColumn('method', {
-      groups: () => [{ options: EDITOR_METHODS.map(method => ({ value: method, label: methodWord(method) })) }],
-      placeholder: () => t('editor.pickMethod'),
-      label: () => t('editor.method'),
-    }, methodWord),
+    {
+      ...selectColumn('timeBasis', {
+        groups: () => [{ options: TIME_BASES.map(basis => ({ value: basis, label: basisWord(basis) })) }],
+        placeholder: () => t('allowances.timeBasis'),
+        label: () => t('allowances.timeBasis'),
+      }, basisWord),
+      ...onTyped,
+    },
+    // A step imported from a calculator shows the calculator's name and version here, not a time system to pick.
+    {
+      ...selectColumn('method', {
+        groups: () => [{ options: EDITOR_METHODS.map(method => ({ value: method, label: methodWord(method) })) }],
+        placeholder: () => t('editor.pickMethod'),
+        label: () => t('editor.method'),
+      }, methodWord),
+      ...onTyped,
+      valueFormatter: p => (isImported(p.data) ? t('imports.fromCalculator', { calculator: p.data.calculator }) : methodWord(p.value)),
+    },
     // A step's codes, only on a step timed by a time system.
     {
       field: 'codes',
@@ -269,10 +283,11 @@ function minutesColumn(field: 'basic' | 'machineRun', header: string): ColDef {
     // keeps the cell's value when the text is left as the editor opened it, so a shown "1,125" is not retyped.
     valueFormatter: p => minutesCell(String(p.value ?? ''), locale.value),
     cellEditorParams: { useFormatter: true },
-    // A coded step's basic minutes are its codes': they are shown, not typed.
+    // A coded step's basic minutes are its codes': they are shown, not typed. An imported step's minutes are its
+    // calculator's.
     ...(field === 'basic'
-      ? { editable: (p: { data?: StepRow }) => !isCoded(p.data?.method), cellClassRules: { 'ds-editable': (p: { data?: StepRow }) => !isCoded(p.data?.method) } }
-      : {}),
+      ? { editable: (p: { data?: StepRow }) => !isCoded(p.data?.method) && !isImported(p.data), cellClassRules: { 'ds-editable': (p: { data?: StepRow }) => !isCoded(p.data?.method) && !isImported(p.data) } }
+      : onTyped),
   }
 }
 
@@ -352,28 +367,39 @@ function remove() {
 
 const place = computed(() => rows.value.findIndex(row => row.op_id === selected.value))
 
-async function save() {
-  if (saving.value || note.value.trim() === '')
-    return
-  // A comma that could be thousands or a decimal is refused here, before anything is sent.
-  const ambiguous = [
+// A comma that could be thousands or a decimal is refused here, before anything is sent.
+function ambiguousMessages() {
+  return [
     ...([['personalFatigue', 'allowances.personalFatigue'], ['machineDelay', 'allowances.machineDelay']] as const)
       .filter(([field]) => isAmbiguous(allowances.value[field]))
       .map(([field, label]) => ({ op_id: t(label), raw: allowances.value[field].trim() })),
     ...ambiguousSteps(rows.value),
-  ]
+  ].map(({ op_id, raw }) => t('editor.ambiguous', { step: op_id, raw }))
+}
+
+const content = () => buildContent(props.opened, rows.value, note.value, phaseName, allowances.value, paceLevel.value, speedTerm.value)
+
+// What an import sends with the file: the sequence as edited here, unless a comma could be read two ways.
+function forImport() {
+  const messages = ambiguousMessages()
+  return messages.length ? { messages } : { content: content() }
+}
+
+// The material lines whose step was removed here: the next version leaves them out with their step.
+const dropped = computed(() => droppedMaterials(props.opened, rows.value))
+
+async function save() {
+  if (saving.value || note.value.trim() === '')
+    return
+  const ambiguous = ambiguousMessages()
   if (ambiguous.length) {
-    errors.value = {
-      heading: t('editor.notSent', { n: props.next }),
-      messages: ambiguous.map(({ op_id, raw }) => t('editor.ambiguous', { step: op_id, raw })),
-    }
+    errors.value = { heading: t('editor.notSent', { n: props.next }), messages: ambiguous }
     return
   }
   saving.value = true
   errors.value = null
   try {
-    const saved = await api.saveVersion(props.productKey, buildContent(props.opened, rows.value, note.value, phaseName, allowances.value, paceLevel.value, speedTerm.value),
-      props.opened.sequence.version)
+    const saved = await api.saveVersion(props.productKey, content(), props.opened.sequence.version)
     emit('saved', saved.sequence.version)
   }
   catch (error) {
@@ -429,6 +455,17 @@ async function save() {
     <div class="min-w-0" data-testid="step-grid">
       <DataGrid :rows="rows" :columns="columns" row-id="op_id" :selected-id="selected" :suppress-column-virtualisation="true" @select="id => selected = id === null ? null : String(id)" @cell-edit="edit" />
     </div>
+
+    <div v-if="dropped.length" data-testid="dropped-materials">
+      <p>{{ t('materials.dropped', { n: next }) }}</p>
+      <ul class="list-disc ps-5">
+        <li v-for="line in dropped" :key="`${line.op_id}-${line.item}`">
+          {{ t('materials.droppedLine', { item: line.item, quantity: showMinutes(line.quantity_per_piece, locale), unit: line.unit, step: line.op_id }) }}
+        </li>
+      </ul>
+    </div>
+
+    <ImportPanel :product-key="productKey" :based-on="opened.sequence.version" :next="next" :rows="rows" :build="forImport" @imported="version => emit('saved', version)" />
 
     <div role="alert" data-testid="codes-errors">
       <template v-if="refusedCodes.length">

@@ -17,7 +17,7 @@ type Messages = typeof en
 interface GuideSection { title: string, [key: string]: unknown }
 const sectionsOf = (messages: Messages) => messages.guide.sections as unknown as Record<string, GuideSection>
 
-const blank = { operation: '', phase: '', kind: '', predecessors: '', basic: '', machineRun: '', timeBasis: 'per_piece', method: 'typed', codes: '', tmu: '', mods: '', rpm: '', density: '', lengthUnit: '', machineTool: '', stitchClass: '' }
+const blank = { operation: '', phase: '', kind: '', predecessors: '', basic: '', machineRun: '', timeBasis: 'per_piece', method: 'typed', codes: '', tmu: '', mods: '', rpm: '', density: '', lengthUnit: '', machineTool: '', stitchClass: '', calculator: '' }
 const rowsFrom = (ids: string[], steps: number[]): StepRow[] => ids.map((op_id, i) => ({ ...blank, op_id, step: steps[i]! }))
 
 // One sentence of an example: its step ids, its other whole numbers, and the button names it quotes.
@@ -92,12 +92,22 @@ describe.each(Object.entries(languages))('the guide\'s lists section, in %s', (_
   })
 })
 
+// The imports section names the panel, the button that opens it and the "Not imported" choice in quotes, by their own
+// labels. Its worked example, the embroidery file's quantity per piece, runs through the backend in
+// backend/tests/test_guide_imports.py.
+describe.each(Object.entries(languages))('the guide\'s imports section, in %s', (_locale, messages) => {
+  it('quotes the labels the page shows', () => {
+    const quoted = [...messages.guide.sections.imports.p1.matchAll(/"([^"]+)"/g)].map(match => match[1])
+    expect(quoted).toEqual([messages.imports.heading, messages.editor.open, messages.imports.notImported])
+  })
+})
+
 describe('the guide\'s sections', () => {
   it('are the same in both languages, in the same order, each with a title and at least one paragraph', () => {
     const enSections = sectionsOf(en)
     const esSections = sectionsOf(es)
     expect(Object.keys(esSections)).toEqual(Object.keys(enSections))
-    expect(Object.keys(enSections)).toEqual(['versions', 'editor', 'download', 'allowances', 'timeSystems', 'gsd', 'mostModapts', 'lists'])
+    expect(Object.keys(enSections)).toEqual(['versions', 'editor', 'download', 'allowances', 'timeSystems', 'gsd', 'mostModapts', 'lists', 'imports'])
     for (const id of Object.keys(enSections)) {
       expect(Object.keys(esSections[id]!), id).toEqual(Object.keys(enSections[id]!))
       expect(Object.keys(enSections[id]!).filter(key => /^p\d+$/.test(key)).length, id).toBeGreaterThan(0)

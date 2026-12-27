@@ -6,7 +6,7 @@ import { useI18n } from 'vue-i18n'
 import FormulaLine from '@/components/calc/FormulaLine.vue'
 import MathStep from '@/components/calc/MathStep.vue'
 import { allowanceFormulas, burstFormulas, codeFormulas, gsdFormulas, modaptsFormulas, mostFormulas, stepFormulas, totalFormulas } from '@/lib/mathView'
-import { showExact } from '@/lib/steps'
+import { calculatorText, showExact } from '@/lib/steps'
 
 // The math behind a version's minutes (SPEC AC4): the allowances as decimals, then each step's allowance factor and
 // allowed minutes, then the total per piece. A step timed by a time system first shows its codes' TMU sum, the minutes
@@ -14,7 +14,9 @@ import { showExact } from '@/lib/steps'
 // it was saved with and the newest. A GSD step shows each sewing burst as named steps (MST, the speed term, the sewing
 // term, its TMU and minutes), then its totals. A BasicMOST step shows its index sum, each bracket times its frequency,
 // and its TMU, (index sum) × (10); a MODAPTS step shows its MODs, their seconds and its TMU through 0.129 s per MOD
-// and 0.036 s per TMU. Every figure is the backend's (api.minutes), shown, not worked out here.
+// and 0.036 s per TMU. A step imported from a calculator shows its basic minutes as taken from the calculator, by name
+// and version, or, where the calculator's figure holds its own allowance, its allowed minutes as taken from it and its
+// basic minutes as worked back. Every figure is the backend's (api.minutes), shown, not worked out here.
 const props = defineProps<{ answer: VersionMinutes, operations: Operation[] }>()
 
 const { t, locale } = useI18n()
@@ -117,6 +119,14 @@ function codesRefusal(entry: CodedStep): string {
 const exact = (value: string) => showExact(value, locale.value)
 const coded = (opId: string) => props.answer.coded?.[opId]
 const level = (pace: string) => t(`editor.paceWord.${pace}`)
+// A step imported from a calculator: its calculator's name and version, else ''.
+const imported = (opId: string) => {
+  const op = props.operations.find(item => item.op_id === opId)
+  return op?.method === 'calculator' ? calculatorText(op.calculator) : ''
+}
+// Whether its calculator's figure is the step's allowed minutes, its own allowance included, so its basic minutes were
+// worked back from them (backend/app/handoff.py, figure_is_allowed).
+const allowanceIncluded = (opId: string) => props.answer.imported?.[opId]?.allowance_included === true
 const operation = (opId: string) => props.operations.find(op => op.op_id === opId)?.operation ?? ''
 const bundleSteps = computed(() => props.answer.steps.filter(step => step.time_basis === 'per_bundle'))
 const total = computed(() => totalFormulas(props.answer, text.value))
@@ -172,6 +182,11 @@ const total = computed(() => totalFormulas(props.answer, text.value))
           </ul>
         </template>
       </template>
+      <p v-if="imported(step.op_id)" class="note" data-testid="calculator-note">
+        {{ allowanceIncluded(step.op_id)
+          ? t('math.fromCalculatorAllowed', { allowed: exact(step.allowed_min), basic: exact(step.basic_min), calculator: imported(step.op_id) })
+          : t('math.fromCalculator', { n: exact(step.basic_min), calculator: imported(step.op_id) }) }}
+      </p>
       <FormulaLine v-for="(formula, i) in stepFormulas(answer, step, text)" :key="i" :formula="formula" />
       <p v-if="!step.machine_delay_applies" class="note">{{ t('math.noMachineDelay') }}</p>
       <p v-if="step.machine_run_min !== null" class="note">{{ t('math.machineRun', { n: exact(step.machine_run_min) }) }}</p>

@@ -22,8 +22,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from app import builtin_lists, codes, libraries
-from app.sequence_file import read_sequence, write_sequence
+from app import builtin_lists, codes, handoff, libraries
+from app.sequence_file import SequenceFileError, read_sequence, write_sequence
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS version (
@@ -87,6 +87,34 @@ FILE_HEADER = {
 }
 
 
+# What a step imported from a calculator keeps from the import (app/handoff.py).
+IMPORTED_FIELDS = handoff.IMPORTED_FIELDS
+
+
+def _keep_imported_minutes(content: dict[str, Any], base_ops: list[dict[str, Any]], fresh: set[str]) -> None:
+    """Refuse a change to a step's imported minutes, and a step made a calculator step, other than by an import: the
+    import sets the steps named in `fresh`. Anything else about the step (its operation, phase, kind, predecessors,
+    order) is the user's to change."""
+    before = {op["op_id"]: op for op in base_ops if op.get("method") == "calculator"}
+    errors = []
+    for op in content.get("operations") or []:
+        if not isinstance(op, dict) or op.get("op_id") in fresh:
+            continue
+        op_id = op.get("op_id")
+        label = handoff.show(op_id)
+        old = before.get(op_id) if isinstance(op_id, str) else None
+        if old is not None:
+            if any(op.get(field) != old.get(field) for field in IMPORTED_FIELDS):
+                who = f"{old['calculator']['name']} {old['calculator']['version']}"
+                errors.append(f"{label}: its minutes come from {who} and are read-only; import a new run of the "
+                              "calculator to change them")
+        elif op.get("method") == "calculator" or "calculator" in op:
+            errors.append(f"{label}: a step with method calculator is made only by importing a calculator's hand-off "
+                          "file")
+    if errors:
+        raise SequenceFileError(errors)
+
+
 class NotFound(LookupError):
     pass
 
@@ -127,14 +155,22 @@ class Storage:
         finally:
             db.close()
 
-    def save_version(self, content: dict[str, Any], based_on_version: int | None) -> dict[str, Any]:
+    def save_version(self, content: dict[str, Any], based_on_version: int | None,
+                     handoff_file: dict[str, Any] | None = None, work: Any = None,
+                     materials: Any = None) -> dict[str, Any]:
         """Save content as the product's next version and return the file as saved.
 
         `content` holds the file's `sequence` (without `version` and `based_on_version`), `settings`, `phases` and
         `operations`. With `based_on_version` None the product must be new; otherwise that version must exist.
+
+        A step imported from a calculator keeps its minutes: they change only by an import (`handoff_file`, as
+        app/handoff.py read it, with where each of its work and material lines lands). The material list is never sent:
+        each version carries the one it is based on forward, without the lines of steps it removed, and an import
+        replaces its calculator's earlier lines only where it lands (SPEC S7).
         """
-        sequence = dict(content.get("sequence") or {})
-        key = sequence.get("key")
+        if "materials" in content:
+            raise SequenceFileError(["materials: material lines come only from a calculator import"])
+        key = (content.get("sequence") or {}).get("key")
         with self._connect() as db:
             # BEGIN IMMEDIATE takes the write lock now, so two saves can never take the same number.
             db.execute("BEGIN IMMEDIATE")
@@ -144,12 +180,34 @@ class Storage:
                 ).fetchone()[0]
                 if based_on_version is None and latest is not None:
                     raise Conflict(f"product {key!r} already exists: save a change on one of its versions")
+                base: dict[str, Any] = {}
                 if based_on_version is not None:
                     found = db.execute(
-                        "SELECT 1 FROM version WHERE product_key = ? AND version = ?", (key, based_on_version)
+                        "SELECT file FROM version WHERE product_key = ? AND version = ?", (key, based_on_version)
                     ).fetchone()
                     if found is None:
                         raise NotFound(f"product {key!r} has no version {based_on_version}")
+                    base = read_sequence(found[0])
+                elif handoff_file is not None:
+                    raise NotFound(f"product {key!r} has no version to import into")
+                base_ops = base.get("operations", [])
+                fresh: set[str] = set()
+                landed: list[dict[str, Any]] = []
+                touched: set[str | None] = set()
+                if handoff_file is not None:
+                    content, landed, fresh, touched = handoff.place(handoff_file, content, base_ops, work, materials)
+                _keep_imported_minutes(content, base_ops, fresh)
+                sequence = dict(content.get("sequence") or {})
+                kept_ids = {op.get("op_id") for op in content.get("operations") or [] if isinstance(op, dict)}
+                calculator = (handoff_file or {}).get("calculator", {}).get("name")
+                # A run replaces only its calculator's earlier lines where it lands: on the steps it touches (whose
+                # minutes it replaces, or that it puts a material line on), and on no step only when it brings lines on
+                # no step itself (app/handoff.py, place). Every other line is carried forward.
+                material_list = [m for m in base.get("materials", [])
+                                 if ("op_id" not in m or m["op_id"] in kept_ids)
+                                 and not ((m.get("calculator") or {}).get("name") == calculator
+                                          and m.get("op_id") in touched)]
+                material_list += landed
                 # Every coded step is worked out again from its codes and the newest library, never taken from the page.
                 codes.recompute(content, lambda system: self._newest_library(db, system))
                 sequence["version"] = (latest or 0) + 1
@@ -163,6 +221,8 @@ class Storage:
                     "phases": content.get("phases"),
                     "operations": content.get("operations"),
                 }
+                if material_list:
+                    document["materials"] = material_list
                 # write_sequence checks the whole file with the format v1 reader's rules before anything is stored.
                 text = write_sequence(document)
                 db.execute(

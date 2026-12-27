@@ -37,6 +37,7 @@ EXPECTED = {
     "format-version-2.json": "format_version: 1 was expected",
     "huge-number.json": "the number 1e400 is too large",
     "loop-not-through-first.json": "predecessors form a loop",
+    "material-unknown-step.json": "materials 1 (Needle thread: Thread item 1 (Color 1)): step S30 is not in this file",
     "nan-number.json": "the number NaN is not allowed",
     "null-basic-time.json": "S20: basic_time_min: None is not of type 'number'",
     "op-id-trailing-newline.json": "does not match",
@@ -362,3 +363,15 @@ def test_a_time_of_1e308_is_refused():
     data["operations"][1]["basic_time_min"] = 1e308
     with pytest.raises(SequenceFileError):
         write_sequence(data)
+
+
+@pytest.mark.parametrize("change", [
+    lambda op: op.pop("calculator"),
+    lambda op: op.update(method="typed"),
+])
+def test_a_step_names_its_calculator_exactly_when_its_method_is_calculator(change):
+    data = json.loads((FORMAT_DIR / "examples" / "valid" / "product-5-v2-calculator-import.json").read_text())
+    change(data["operations"][1])
+    with pytest.raises(SequenceFileError) as refused:
+        write_sequence(data)
+    assert refused.value.errors == ["S20: a step names its calculator when, and only when, its method is calculator"]

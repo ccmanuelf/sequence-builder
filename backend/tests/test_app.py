@@ -51,6 +51,7 @@ def test_the_app_has_exactly_these_routes(site: Path, tmp_path: Path) -> None:
     routes = sorted((route.path, sorted(route.methods)) for route in app.routes if isinstance(route, APIRoute))
     assert routes == [
         ("/api/codes/evaluate", ["POST"]),
+        ("/api/handoff", ["POST"]),
         ("/api/health", ["GET"]),
         ("/api/libraries", ["GET"]),
         ("/api/libraries", ["POST"]),
@@ -59,6 +60,7 @@ def test_the_app_has_exactly_these_routes(site: Path, tmp_path: Path) -> None:
         ("/api/lists/{name}/versions", ["POST"]),
         ("/api/lists/{name}/versions/{version}", ["GET"]),
         ("/api/products", ["GET"]),
+        ("/api/products/{key}/imports", ["POST"]),
         ("/api/products/{key}/versions", ["GET"]),
         ("/api/products/{key}/versions", ["POST"]),
         ("/api/products/{key}/versions/{version}", ["GET"]),

@@ -5,7 +5,7 @@
 // name the step (SPEC S8). So a blank number goes to the reader as "" and is refused there: it is never read as 0 and
 // never dropped.
 
-import type { CodesAnswer, Operation, SequenceContent, SequenceFile, SewingInputs } from '@/lib/api'
+import type { CalculatorName, CodesAnswer, MaterialLine, Operation, SequenceContent, SequenceFile, SewingInputs } from '@/lib/api'
 import { CODED_SYSTEMS } from '@/lib/api'
 
 // One step as the grid edits it. Predecessors, basic minutes and machine run minutes are kept as text: the stored
@@ -36,7 +36,35 @@ export interface StepRow {
   lengthUnit: string
   machineTool: string
   stitchClass: string
+  // A step imported from a calculator: the calculator's name and version, else ''. Its minutes are read-only.
+  calculator: string
   origin?: Operation
+}
+
+// A step imported from a calculator (method calculator): its minutes, machine run time, method and time basis are
+// the import's, shown and never typed; a new run of the calculator changes them (SPEC S7).
+export function isImported(row: { method?: unknown } | undefined): boolean {
+  return row?.method === 'calculator'
+}
+
+export const IMPORTED_LOCKED = ['basic', 'machineRun', 'method', 'codes', 'timeBasis'] as const
+
+// A calculator as one text: its name and version.
+export function calculatorText(calculator: unknown): string {
+  const c = calculator as Partial<CalculatorName> | null | undefined
+  return c && typeof c.name === 'string' && typeof c.version === 'string' ? `${c.name} ${c.version}` : ''
+}
+
+// The embroidery calculator's whole-count lines (cones, pre-cut sheets, bobbins: unit cones or each) are rounded up for
+// the whole order (its exports.py, the *_up figures), so divided by the order's pieces they read high per piece.
+export function roundedUpForOrder(line: { unit: string, calculator?: CalculatorName }): boolean {
+  return line.calculator?.name === 'embroidery-calculator' && (line.unit === 'cones' || line.unit === 'each')
+}
+
+// The material lines of the version opened whose step the rows no longer hold: saving removes them with their step.
+export function droppedMaterials(opened: SequenceFile, rows: StepRow[]): MaterialLine[] {
+  const ids = new Set(rows.map(row => row.op_id))
+  return (opened.materials ?? []).filter(line => line.op_id !== undefined && !ids.has(line.op_id))
 }
 
 // The time systems a step can be timed by in the editor, and the one that means its minutes are typed.
@@ -77,6 +105,7 @@ export function toRows(operations: Operation[]): StepRow[] {
     ...sewingText(sewingOfOp(op)),
     machineTool: typeof op.machine_tool === 'string' ? op.machine_tool : '',
     stitchClass: typeof op.stitch_class === 'string' ? op.stitch_class : '',
+    calculator: calculatorText(op.calculator),
   }))
 }
 
@@ -229,6 +258,7 @@ export function addStep(rows: StepRow[], used: Set<string>): StepRow[] {
     lengthUnit: '',
     machineTool: '',
     stitchClass: '',
+    calculator: '',
   }]
 }
 
@@ -259,6 +289,8 @@ export function setField(rows: StepRow[], opId: string, field: string, value: un
     return rows
   return rows.map((row) => {
     if (row.op_id !== opId)
+      return row
+    if (isImported(row) && (IMPORTED_LOCKED as readonly string[]).includes(field))
       return row
     const changed = { ...row, [field]: value == null ? '' : String(value) }
     // A coded step's minutes are its codes' only: they are not typed, so they are kept for the codes' answer. A step
