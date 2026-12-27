@@ -124,31 +124,41 @@ test.describe('with a system set to dark', () => {
 test('the language switch changes the text and survives a reload', async ({ page }) => {
   await page.goto('/')
   await expect(page.locator(html)).toHaveAttribute('lang', 'en')
-  await expect(page.getByRole('button', { name: 'Apply capacity' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Products', exact: true })).toBeVisible()
+  await expect(page.getByTestId('session')).toHaveText('Solo mode · Admin')
+  await expect(page).toHaveTitle('Sequence builder')
 
   await page.getByRole('button', { name: 'Spanish' }).click()
   await expect(page.locator(html)).toHaveAttribute('lang', 'es')
-  await expect(page.getByRole('button', { name: 'Aplicar capacidad' })).toBeVisible()
-  await expect(page.getByRole('columnheader', { name: 'Equipo' })).toBeVisible()
-  await expect(page.locator('.ag-row[row-id="alpha"] [col-id="status"]')).toHaveText('Con holgura')
-  await expect(page.locator('.ag-row[row-id="bravo"] [col-id="status"]')).toHaveText('Ajustado')
-  await expect(page).toHaveTitle('Plantilla web')
+  await expect(page.getByRole('heading', { name: 'Productos', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Guardar versión 1' })).toBeVisible()
+  await expect(page.getByTestId('session')).toHaveText('Modo individual · Admin')
+  await expect(page).toHaveTitle('Sequence builder')
 
   await page.reload()
   await expect(page.locator(html)).toHaveAttribute('lang', 'es')
-  await expect(page.getByRole('button', { name: 'Aplicar capacidad' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Productos', exact: true })).toBeVisible()
 })
 
 test('Source Sans 3 and Archivo really load, in the weights the page uses', async ({ page }) => {
   await page.goto('/')
-  await expect(page.getByTestId('answer-value')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Products', exact: true })).toBeVisible()
   await page.evaluate(() => document.fonts.ready)
+  // A browser fetches a face only when text uses it, so the weights to expect are the ones the page's text shows.
+  const used = (family: string) => page.evaluate(name => [...new Set([...document.querySelectorAll('body *')]
+    .filter(element => [...element.childNodes].some(node => node.nodeType === Node.TEXT_NODE && node.textContent!.trim()))
+    .map(element => getComputedStyle(element))
+    .filter(style => style.fontFamily.replace(/["']/g, '').startsWith(name))
+    .map(style => style.fontWeight))], family)
   const loaded = (family: string) => page.evaluate(name => [...document.fonts]
     .filter(font => font.family.replace(/["']/g, '') === name && font.status === 'loaded')
     .map(font => font.weight), family)
-  // A browser fetches a face only when text uses it, so these are the weights this page shows.
-  expect(new Set(await loaded('Source Sans 3'))).toEqual(new Set(['400', '500', '600', '700']))
-  expect(await loaded('Archivo')).toEqual(expect.arrayContaining(['700', '800']))
+  const sansUsed = await used('Source Sans 3')
+  const archivoUsed = await used('Archivo')
+  expect(sansUsed.length).toBeGreaterThan(0)
+  expect(archivoUsed.length).toBeGreaterThan(0)
+  expect(await loaded('Source Sans 3')).toEqual(expect.arrayContaining(sansUsed))
+  expect(await loaded('Archivo')).toEqual(expect.arrayContaining(archivoUsed))
   await expect(page.locator('body')).toHaveCSS('font-family', /^"Source Sans 3"/)
   await expect(page.locator('h1')).toHaveCSS('font-family', /^Archivo/)
 })
@@ -163,7 +173,7 @@ test('the page loads with nothing in the console', async ({ page }) => {
   await page.goto('/')
   await expect(page.locator('h1')).toBeVisible()
   await page.getByRole('button', { name: 'Spanish' }).click()
-  await expect(page.locator('h1')).toHaveText('Plantilla web')
+  await expect(page.locator('h1')).toHaveText('Sequence builder')
   expect(problems).toEqual([])
 })
 
