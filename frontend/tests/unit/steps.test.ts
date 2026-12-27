@@ -1,6 +1,6 @@
 import type { Operation, SequenceFile } from '@/lib/api'
 import { describe, expect, it } from 'vitest'
-import { addStep, allowanceText, ambiguousSteps, buildContent, isAmbiguous, minutesCell, moveStep, nextOpId, nextStep, plainNumber, readMinutes, readPredecessors, removeStep, setField, showExact, showMinutes, toRows, usedIds } from '@/lib/steps'
+import { addStep, allowanceText, ambiguousSteps, buildContent, isAmbiguous, isCoded, setCodesAnswer, minutesCell, moveStep, nextOpId, nextStep, plainNumber, readMinutes, readPredecessors, removeStep, setField, showExact, showMinutes, toRows, usedIds } from '@/lib/steps'
 
 function op(op_id: string, step: number, extra: Partial<Operation> = {}): Operation {
   return {
@@ -33,7 +33,7 @@ const names = (key: string) => `name of ${key}`
 describe('new steps take the next free id and number, by the format examples\' tens', () => {
   it('after S10 and S20 comes S30, step 30', () => {
     const rows = toRows([op('S10', 10), op('S20', 20)])
-    expect(addStep(rows, usedIds([op('S10', 10), op('S20', 20)])).at(-1)).toEqual({ op_id: 'S30', step: 30, operation: '', phase: '', kind: '', predecessors: '', basic: '', machineRun: '', timeBasis: 'per_piece' })
+    expect(addStep(rows, usedIds([op('S10', 10), op('S20', 20)])).at(-1)).toEqual({ op_id: 'S30', step: 30, operation: '', phase: '', kind: '', predecessors: '', basic: '', machineRun: '', timeBasis: 'per_piece', method: 'typed', codes: '', tmu: '' })
   })
 
   it('an id a step of the version opened had is not given to a new step after it is removed', () => {
@@ -266,5 +266,68 @@ describe('machine run time, time basis and the allowances', () => {
     expect(showExact('0.600', 'en')).toBe('0.600')
     expect(showExact('0.600', 'es')).toBe('0,600')
     expect(showExact('30000', 'es')).toBe('30000')
+  })
+})
+
+describe('a step timed by a time system', () => {
+  const coded = op('S10', 10, { method: 'MTM-SD', codes: '2×KA KB', tmu: 311, basic_time_min: 0.1866, checked: true, source: 'table' })
+  const answer = (tmu: string, basic: string) => ({
+    system: 'MTM-SD' as const,
+    pace_level: 'BSI100' as const,
+    library: { name: 'L', version: '1' },
+    codes: [],
+    tmu_sum: tmu,
+    minutes_per_tmu: '0.0005',
+    basic_min: basic,
+  })
+
+  it('is one of the four systems with codes, by its whole name', () => {
+    expect(['MTM-1', 'MTM-SD', 'MTM-MEK', 'MTM-2'].every(isCoded)).toBe(true)
+    expect(['typed', 'timed', 'GSD', 'MODAPTS', 'BasicMOST', 'MTM', 'mtm-sd', ''].some(isCoded)).toBe(false)
+  })
+
+  it('opens with its codes, its stored TMU and its basic minutes', () => {
+    expect(toRows([coded])[0]).toMatchObject({ method: 'MTM-SD', codes: '2×KA KB', tmu: '311', basic: '0.1866' })
+    expect(toRows([op('S20', 20, { tmu: 833, method: 'GSD' })])[0]!.tmu).toBe('')
+  })
+
+  it('takes its figures from the backend\'s answer, and none when its codes were refused', () => {
+    const rows = toRows([coded])
+    expect(setCodesAnswer(rows, 'S10', answer('311', '0.1555'))[0]).toMatchObject({ tmu: '311', basic: '0.1555' })
+    expect(setCodesAnswer(rows, 'S10', null)[0]).toMatchObject({ tmu: '', basic: '' })
+  })
+
+  it('keeps its basic minutes when they are typed over, and drops its TMU when it leaves the time system', () => {
+    const rows = toRows([coded])
+    expect(setField(rows, 'S10', 'basic', '9')[0]!.basic).toBe('0.1866')
+    const typed = setField(rows, 'S10', 'method', 'typed')[0]!
+    expect([typed.method, typed.tmu, typed.basic]).toEqual(['typed', '', '0.1866'])
+    expect(setField([typed], 'S10', 'basic', '0.2')[0]!.basic).toBe('0.2')
+  })
+
+  it('is sent with its codes, from a table, and the pace level picked; the backend works out the rest', () => {
+    const rows = setField(toRows([coded]), 'S10', 'codes', 'KB 2xKA')
+    const content = buildContent(opened([coded]), rows, 'Recoded', names, undefined, 'BSI100')
+    expect(content.settings.pace_level).toBe('BSI100')
+    const sent = content.operations[0]!
+    expect([sent.method, sent.codes, sent.source]).toEqual(['MTM-SD', 'KB 2xKA', 'table'])
+    expect('tmu' in sent || 'checked' in sent).toBe(false)
+  })
+
+  it('moved to typed minutes is sent with no codes, no TMU and no check', () => {
+    const rows = setField(toRows([coded]), 'S10', 'method', 'typed')
+    const sent = buildContent(opened([coded]), rows, 'Typed', names).operations[0]!
+    expect([sent.method, sent.source, sent.basic_time_min]).toEqual(['typed', 'entered', 0.1866])
+    expect(['codes', 'tmu', 'checked'].filter(field => field in sent)).toEqual([])
+  })
+
+  it('a typed step picked into a time system is sent with its codes, blank ones too, for the backend to refuse', () => {
+    const rows = setField(toRows([op('S10', 10)]), 'S10', 'method', 'MTM-1')
+    const sent = buildContent(opened([op('S10', 10)]), rows, 'Coded', names).operations[0]!
+    expect([sent.method, sent.codes]).toEqual(['MTM-1', ''])
+  })
+
+  it('keeps the pace level opened when none is picked', () => {
+    expect(buildContent(opened([coded]), toRows([coded]), 'Same', names).settings.pace_level).toBe('MTM100')
   })
 })

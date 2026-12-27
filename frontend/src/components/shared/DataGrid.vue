@@ -16,9 +16,12 @@ const props = withDefaults(defineProps<{
   columns: ColDef[]
   selectedId?: RowId | null
   rowId?: string
+  // AG Grid's own option: every column is rendered, not only those scrolled into view.
+  suppressColumnVirtualisation?: boolean
 }>(), {
   selectedId: null,
   rowId: 'id',
+  suppressColumnVirtualisation: false,
 })
 
 const emit = defineEmits<{
@@ -88,6 +91,7 @@ watch(() => props.columns, fitColumns, { flush: 'post' })
     v-bind="defaults"
     class="w-full"
     dom-layout="autoHeight"
+    :suppress-column-virtualisation="suppressColumnVirtualisation"
     :row-data="rows"
     :column-defs="columns"
     :auto-size-strategy="autoSizeStrategy(columns)"

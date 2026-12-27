@@ -1,8 +1,13 @@
-"""Saved sequences in SQLite: one row per saved version, each holding the sequence file it was saved as.
+"""Saved sequences and loaded time-system libraries in SQLite.
 
-A saved version is never edited (SPEC AC1). No code here updates or deletes a row, and three triggers refuse an
-UPDATE, a DELETE and a second row with the same product and number (which is how INSERT OR REPLACE would overwrite
-one). A change saves the next number, with `based_on_version` naming the version it came from.
+One row per saved version, each holding the sequence file it was saved as. A saved version is never edited (SPEC
+AC1). No code here updates or deletes a row, and three triggers refuse an UPDATE, a DELETE and a second row with the
+same product and number (which is how INSERT OR REPLACE would overwrite one). A change saves the next number, with
+`based_on_version` naming the version it came from.
+
+Libraries are kept the same way: one row per library loaded, never edited, removed or replaced. A library with the
+name and version of a stored one is the same library when its content is the same, and refused otherwise. The newest
+library loaded for a system is the one its codes are looked up in.
 """
 
 import json
@@ -13,6 +18,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from app import codes, libraries
 from app.sequence_file import read_sequence, write_sequence
 
 SCHEMA = """
@@ -31,6 +37,22 @@ BEGIN SELECT RAISE(ABORT, 'a saved version is never removed'); END;
 CREATE TRIGGER IF NOT EXISTS version_is_never_replaced BEFORE INSERT ON version
 WHEN EXISTS (SELECT 1 FROM version WHERE product_key = NEW.product_key AND version = NEW.version)
 BEGIN SELECT RAISE(ABORT, 'a saved version is never replaced'); END;
+CREATE TABLE IF NOT EXISTS library (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    system TEXT NOT NULL,
+    name TEXT NOT NULL,
+    version TEXT NOT NULL,
+    loaded_at TEXT NOT NULL,
+    content TEXT NOT NULL,
+    UNIQUE (name, version)
+);
+CREATE TRIGGER IF NOT EXISTS library_is_never_edited BEFORE UPDATE ON library
+BEGIN SELECT RAISE(ABORT, 'a loaded library is never edited'); END;
+CREATE TRIGGER IF NOT EXISTS library_is_never_removed BEFORE DELETE ON library
+BEGIN SELECT RAISE(ABORT, 'a loaded library is never removed'); END;
+CREATE TRIGGER IF NOT EXISTS library_is_never_replaced BEFORE INSERT ON library
+WHEN EXISTS (SELECT 1 FROM library WHERE name = NEW.name AND version = NEW.version)
+BEGIN SELECT RAISE(ABORT, 'a loaded library is never replaced'); END;
 """
 
 # The app's version has one source, frontend/package.json.
@@ -96,6 +118,8 @@ class Storage:
                     ).fetchone()
                     if found is None:
                         raise NotFound(f"product {key!r} has no version {based_on_version}")
+                # Every coded step is worked out again from its codes and the newest library, never taken from the page.
+                codes.recompute(content, lambda system: self._newest_library(db, system))
                 sequence["version"] = (latest or 0) + 1
                 sequence["based_on_version"] = based_on_version
                 saved_at = _now()
@@ -168,3 +192,66 @@ class Storage:
         if row is None:
             raise NotFound(f"product {key!r} has no version {version}")
         return row[0]
+
+    def _newest_library(self, db: sqlite3.Connection, system: str) -> codes.Library:
+        row = db.execute(
+            "SELECT content FROM library WHERE system = ? ORDER BY id DESC LIMIT 1", (system,)
+        ).fetchone()
+        if row is None:
+            return None
+        library = json.loads(row[0])
+        return {"name": library["name"], "version": library["version"], "codes": libraries.lookup(library)}
+
+    def newest_library(self, system: str) -> codes.Library:
+        """The newest library loaded for a system, as codes.evaluate takes it, or None."""
+        with self._connect() as db:
+            return self._newest_library(db, system)
+
+    def save_library(self, library: dict[str, Any]) -> tuple[dict[str, Any], bool]:
+        """Store a checked library and return its row, and whether it is new. The same name and version with the
+        same content is the stored library; with other content it is refused (Conflict)."""
+        content = libraries.canonical(library)
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                row = db.execute(
+                    "SELECT system, content FROM library WHERE name = ? AND version = ?",
+                    (library["name"], library["version"]),
+                ).fetchone()
+                if row is not None and row[1] != content:
+                    raise Conflict(f"the library {libraries.show(library['name'])} version "
+                                   f"{libraries.show(library['version'])} is already loaded for "
+                                   f"{libraries.show(row[0])} with other content: give the changed library a new version")
+                created = row is None
+                if created:
+                    db.execute(
+                        "INSERT INTO library (system, name, version, loaded_at, content) VALUES (?, ?, ?, ?, ?)",
+                        (library["system"], library["name"], library["version"], _now(), content),
+                    )
+                db.execute("COMMIT")
+            except BaseException:
+                db.execute("ROLLBACK")
+                raise
+        found = [entry for entry in self.libraries()
+                 if (entry["name"], entry["version"]) == (library["name"], library["version"])]
+        return found[0], created
+
+    def libraries(self) -> list[dict[str, Any]]:
+        """Every loaded library, newest first, with its code count and whether its system's codes are looked up in it."""
+        with self._connect() as db:
+            rows = db.execute("SELECT id, system, loaded_at, content FROM library ORDER BY id DESC").fetchall()
+        result, in_use = [], set()
+        for _id, system, loaded_at, content in rows:
+            library = json.loads(content)
+            result.append({
+                "system": system,
+                "name": library["name"],
+                "version": library["version"],
+                "source": library["source"],
+                "licence_holder": library["licence_holder"],
+                "code_count": len(library["codes"]),
+                "loaded_at": loaded_at,
+                "in_use": system not in in_use,
+            })
+            in_use.add(system)
+        return result

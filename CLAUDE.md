@@ -453,3 +453,7 @@ One entry per guardian: what goes wrong, why, the correct pattern, and the guard
   allowance)), give other figures than the owner's add-on rule (SPEC AC4, AC9). Both forms look reasonable and are
   easy to write. Add the allowances to 1, in `backend/app/allowances.py`, the one place allowed minutes are worked
   out. Guardian: `backend/tests/guardians/test_allowances_are_added_never_compounded.py`.
+- **2.15 TMU per MOD.** SPEC AC9 names it as a value that must never appear. A figure that close to a real conversion
+  looks reasonable and is easy to write into a time base, a library or the guide. Take TMU figures from
+  `backend/app/time_base.py`, which holds no MOD figure until the piece that adds MODAPTS names its source. Guardian:
+  `backend/tests/guardians/test_a_mod_is_never_2_15_tmu.py`.

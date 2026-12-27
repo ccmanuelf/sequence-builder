@@ -1,0 +1,6 @@
+# The "must not appear" value the guardian must flag (SPEC AC9). Every line below is wrong on purpose.
+TMU_PER_MOD = 2.15
+1 MOD = 2.15 TMU
+tmu = mods * 2.15
+"tmuPerMod": "2,15"
+TMU_PER_MOD = 2.150

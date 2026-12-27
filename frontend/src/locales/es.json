@@ -128,7 +128,32 @@
     "refused": "La versión {n} no se guardó. La revisión del archivo encontró:",
     "notSent": "La versión {n} no se guardó:",
     "ambiguous": "{step}: \"{raw}\" puede ser miles o un decimal. Escríbalo con punto si es decimal, o sin coma si son miles.",
-    "cancel": "Cancelar"
+    "cancel": "Cancelar",
+    "method": "Sistema de tiempos",
+    "pickMethod": "Elija un sistema de tiempos",
+    "methodWord": {
+      "timed": "Cronometrado",
+      "typed": "Minutos escritos",
+      "estimate": "Estimación",
+      "calculator": "Calculadora",
+      "MTM-1": "MTM-1",
+      "MTM-SD": "MTM-SD",
+      "MTM-MEK": "MTM-MEK",
+      "MTM-2": "MTM-2",
+      "BasicMOST": "BasicMOST",
+      "MODAPTS": "MODAPTS",
+      "GSD": "GSD"
+    },
+    "codes": "Códigos",
+    "tmu": "Suma de TMU",
+    "codesHeading": "Estos pasos aún no tienen minutos, porque sus códigos fueron rechazados:",
+    "codesUnreachable": "No se pudieron revisar los códigos: el backend de la aplicación no respondió.",
+    "paceLevel": "Nivel de ritmo",
+    "paceWord": {
+      "MTM100": "MTM100 (100 000 TMU por hora)",
+      "BSI100": "BSI 100 (2000 TMU por minuto)"
+    },
+    "paceHelp": "Los pasos medidos con un sistema de tiempos obtienen sus minutos básicos en este nivel. Al guardar la siguiente versión, cada uno se calcula de nuevo."
   },
   "allowances": {
     "heading": "Tolerancias",
@@ -169,7 +194,16 @@
     "bundleApart": "Los minutos de este paso son por bulto, así que no se suman al total por pieza.",
     "totalTitle": "Total por pieza",
     "bundlesNotInTotal": "Fuera de este total, porque sus minutos son por bulto: {ids}.",
-    "noPerPieceStep": "Esta versión no tiene pasos por pieza, así que no tiene total por pieza."
+    "noPerPieceStep": "Esta versión no tiene pasos por pieza, así que no tiene total por pieza.",
+    "tmuOf": "TMU, {code}",
+    "tmuSum": "Suma de TMU",
+    "minutesPerTmu": "Minutos por TMU",
+    "codesNote": "Códigos de {system}: {codes}, de la biblioteca {name}, versión {version}, en {level}.",
+    "codesNewerAgrees": "Códigos de {system}: {codes}, guardados con la biblioteca {savedName}, versión {savedVersion}; la biblioteca más reciente, {name}, versión {version}, sigue dando las mismas cifras, en {level}.",
+    "codesDisagree": "Las cifras guardadas de este paso difieren de las que dan sus códigos en la biblioteca de {system} más reciente, {name}, versión {version}, así que no se muestra su fórmula; al guardar la siguiente versión se calculan de nuevo.",
+    "codesMissing": "La biblioteca de {system} más reciente, {name}, versión {version}, no contiene {missing}, así que no se muestra su fórmula; se rechazará guardar la siguiente versión hasta que la biblioteca de {system} más reciente vuelva a contener {missing} o cambien los códigos del paso.",
+    "codesRefused": "Los códigos de este paso no se pueden calcular ahora, así que no se muestra su fórmula; se rechazará guardar la siguiente versión hasta que se corrija el motivo que se indica abajo.",
+    "codesSavedWith": "Se guardó con la biblioteca {name}, versión {version}."
   },
   "phase": {
     "domain": {
@@ -266,7 +300,33 @@
         "p4": "\"Ver el cálculo\" muestra cada fórmula, con cada grupo entre paréntesis, y luego sus números.",
         "exampleMachine": "Ejemplo: un paso de máquina de 0,5 minutos básicos, con personal y fatiga de 15 % y demora de máquina de 5 %. Personal y fatiga, en decimal = ((15) ÷ (100)) = 0,15. Demora de máquina, en decimal = ((5) ÷ (100)) = 0,05. Factor de tolerancia = ((1) + (0,15) + (0,05)) = 1,2. Minutos permitidos = ((0,5) × (1,2)) = 0,6.",
         "exampleManual": "Ejemplo: un paso manual de 0,2 minutos básicos, con personal y fatiga de 15 %. Personal y fatiga, en decimal = ((15) ÷ (100)) = 0,15. Factor de tolerancia = ((1) + (0,15)) = 1,15. Minutos permitidos = ((0,2) × (1,15)) = 0,23."
+      },
+      "timeSystems": {
+        "title": "Pasos medidos con un sistema de tiempos",
+        "p1": "Un paso puede medirse con MTM-1, MTM-SD, MTM-MEK o MTM-2: en \"Editar pasos\", elíjalo en Sistema de tiempos y escriba sus códigos en una línea, separados por espacios. 3×CÓDIGO o 3xCÓDIGO cuenta un código tres veces; la cuenta es un número entero de 1 a 999 999.",
+        "p2": "La aplicación no incluye ninguna tabla de un sistema de tiempos. Usted carga una, un archivo JSON por sistema, con \"Cargar un archivo de biblioteca\". Cada código se busca en la biblioteca más reciente cargada para su sistema, por su texto completo, nunca por sus primeras letras. Un código que no está, códigos en blanco o una cuenta que no es un número entero se rechazan y se nombran; no se inventan minutos.",
+        "p3": "Los TMU se suman sin redondear y luego se convierten en minutos básicos al nivel de ritmo de la versión: MTM100, 100 000 TMU por hora, o BSI 100, 2000 TMU por minuto. Cada guardado vuelve a calcular cada paso con códigos, así que un nuevo nivel de ritmo los recalcula todos.",
+        "exampleMtm": "Ejemplo: una biblioteca que usted carga da KA 5,6 TMU y KB 299,8 TMU (valores inventados para el ejemplo), y un paso lleva los códigos \"2×KA KB\" en MTM100. Suma de TMU = (((2) × (5,6)) + (299,8)) = 311. Minutos por TMU = ((60) ÷ (100000)) = 0,0006. Minutos básicos = ((311) × (0,0006)) = 0,1866.",
+        "exampleBsi": "Ejemplo: el mismo paso en BSI 100. Suma de TMU = (((2) × (5,6)) + (299,8)) = 311. Minutos por TMU = ((1) ÷ ((20) × (100))) = 0,0005. Minutos básicos = ((311) × (0,0005)) = 0,1555."
       }
     }
+  },
+  "libraries": {
+    "heading": "Bibliotecas de sistemas de tiempos",
+    "help": "La aplicación no incluye ninguna tabla de un sistema de tiempos: cargue una, un archivo JSON por sistema, como lo describe el README. Los códigos de un paso se buscan en la biblioteca más reciente cargada para su sistema.",
+    "load": "Cargar un archivo de biblioteca",
+    "name": "Nombre",
+    "version": "Versión",
+    "system": "Sistema",
+    "codeCount": "Códigos",
+    "source": "Fuente",
+    "use": "Uso",
+    "inUse": "En uso",
+    "older": "Anterior",
+    "none": "Aún no hay ninguna biblioteca cargada.",
+    "loaded": "Cargada: {name}, versión {version}.",
+    "same": "Ya estaba cargada, con el mismo contenido: {name}, versión {version}.",
+    "refused": "La biblioteca no se cargó:",
+    "unreachable": "La biblioteca no se cargó: el backend de la aplicación no respondió."
   }
 }

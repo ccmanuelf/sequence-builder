@@ -12,8 +12,11 @@ Guide: one short section per feature, in English and Spanish. Each version also 
 step editor and saved as the next version; the backend works out each step's allowed minutes from the stored basic
 minutes and allowances, in `backend/app/allowances.py`, and the page shows them with the math view, every formula
 bracketed. A step can also carry machine run minutes and a time basis, per piece or per bundle; a step whose time basis
-is per bundle stays out of the total per piece. Time systems and the starter library come next. What the app will do,
-and how it is checked, is in [`SPEC.md`](SPEC.md).
+is per bundle stays out of the total per piece. A step can be timed by MTM-1, MTM-SD, MTM-MEK or MTM-2: it carries its
+codes, looked up in a time-system library you load (the app ships none), and the backend works out their TMU and the
+step's basic minutes at the version's pace level, MTM100 or BSI 100, in `backend/app/codes.py` and
+`backend/app/time_base.py`, and again on every save. The other time systems and the starter library come next. What
+the app will do, and how it is checked, is in [`SPEC.md`](SPEC.md).
 
 ## The sequence file
 
@@ -21,14 +24,37 @@ One JSON file holds one saved version of one product's sequence. The Sequence bu
 [ALB-SAM](https://github.com/ccmanuelf/alb-sam), the line balancing app, reads it.
 
 - `format/sequence-v1.schema.json` is the format, as a JSON Schema (draft 2020-12).
-- `format/examples/valid/` holds two full examples; `format/examples/invalid/` holds files a reader must refuse.
+- `format/examples/valid/` holds three full examples; `format/examples/invalid/` holds files a reader must refuse.
   The values in `format/examples/` are made up to show the format; none of them was measured.
 - `backend/app/sequence_file.py` reads, checks and writes the file. Beyond the schema it checks that each
   `op_id` and phase key appears once, that every phase and predecessor named exists, that predecessors form no
   loop, and that numbers are finite and dates carry a time zone.
 
 The file stores basic minutes and the settings (pace level, speed term, allowances). Readers work out allowed
-minutes from those settings; the format has no field for allowed minutes.
+minutes from those settings; the format has no field for allowed minutes. A step timed by a time system also stores
+its `codes`, its `tmu` sum, `checked` and the `library` (name and version) they were worked out with, as the
+Sequence builder worked them out when it saved the version.
+
+## Time-system libraries
+
+The app ships no time-system table. "Load a library file", in the step editor, takes one JSON file per system:
+
+```json
+{
+  "system": "MTM-SD",
+  "name": "My library",
+  "version": "1",
+  "source": "Where the figures come from",
+  "licence_holder": "Who holds the rights to them",
+  "codes": [{ "code": "XY1", "tmu": 10.5, "description": "What the code stands for" }]
+}
+```
+
+`system` is one of MTM-1, MTM-SD, MTM-MEK and MTM-2. A library holds 1 to 10,000 codes; each code is written once,
+holds no space and does not read as a count and a code (`2×A`, `2xA`, `×A`, `-xA`), and its `tmu` is a number from 0 up to below
+100,000,000. The file is checked and kept in the database, never changed. Loading it again with the same content
+changes nothing; the same name and version with other content is refused, so a changed library needs a new version.
+A step's codes are looked up in the newest library loaded for its system.
 
 ## Install, run and test
 
@@ -94,7 +120,11 @@ empezar, en pasos de máquina); se cambian en el editor de pasos y se guardan co
 calcula los minutos permitidos de cada paso a partir de los minutos básicos y las tolerancias guardados, en
 `backend/app/allowances.py`, y la página los muestra con la vista del cálculo, cada fórmula entre paréntesis. Un paso
 también puede llevar minutos de máquina en marcha y una base de tiempo, por pieza o por bulto; un paso cuya base de
-tiempo es por bulto queda fuera del total por pieza. Los sistemas de tiempos y la biblioteca inicial llegan después.
+tiempo es por bulto queda fuera del total por pieza. Un paso puede medirse con MTM-1, MTM-SD, MTM-MEK o MTM-2: lleva
+sus códigos, que se buscan en una biblioteca de un sistema de tiempos que usted carga (la aplicación no incluye
+ninguna), y el backend calcula sus TMU y los minutos básicos del paso al nivel de ritmo de la versión, MTM100 o BSI 100,
+y de nuevo en cada guardado. La sección *Time-system libraries* de arriba describe el archivo de una biblioteca. Los
+demás sistemas de tiempos y la biblioteca inicial llegan después.
 Qué hará y cómo se revisa está en [`SPEC.md`](SPEC.md) (en inglés).
 
 - `format/sequence-v1.schema.json`: el formato, como JSON Schema.

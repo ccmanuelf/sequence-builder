@@ -99,6 +99,16 @@
         "readings": { "type": "integer", "minimum": 1, "maximum": 10000 },
         "elements": { "type": "integer", "minimum": 1, "maximum": 10000 },
         "checked": { "type": "boolean" },
+        "codes": { "type": "string", "maxLength": 2000 },
+        "library": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "version"],
+          "properties": {
+            "name": { "$ref": "#/$defs/text" },
+            "version": { "$ref": "#/$defs/text" }
+          }
+        },
         "tmu": { "type": "number", "minimum": 0, "maximum": 100000000 },
         "basic_time_min": { "type": "number", "minimum": 0, "maximum": 10000 },
         "machine_run_min": { "type": "number", "minimum": 0, "maximum": 10000 },

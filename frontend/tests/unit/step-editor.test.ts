@@ -27,7 +27,13 @@ const three: SequenceFile = {
   ],
 }
 
-async function mountEditor(source: SequenceFile = opened, onCancel: () => void = () => {}) {
+// What the editor asks for as it opens: the loaded libraries (none here, unless a test answers otherwise).
+function opening() {
+  return vi.fn(async (path: string, _init?: RequestInit) => new Response(path === '/api/libraries' ? '[]' : '{}', { status: path === '/api/libraries' ? 200 : 404 }))
+}
+
+async function mountEditor(source: SequenceFile = opened, onCancel: () => void = () => {}, backend: ReturnType<typeof vi.fn> = opening()) {
+  vi.stubGlobal('fetch', backend)
   const host = document.createElement('div')
   document.body.append(host)
   const app = createApp({ render: () => h(StepEditor, { productKey: 'tee', opened: source, next: 2, onCancel }) }).use(i18n)
@@ -299,5 +305,136 @@ describe('the step editor, with the real grid', () => {
       'Personal and fatigue, %: "1,000" could be thousands or a decimal. Type it with a point for a decimal, or with no comma for thousands.',
       'S20: "2,500" could be thousands or a decimal. Type it with a point for a decimal, or with no comma for thousands.',
     ])
+  })
+})
+
+// A step timed by a time system (SPEC S3). The backend's answers here are the ones backend/tests/test_codes.py checks:
+// "2×KA KB" on a library giving KA 5.6 and KB 299.8 TMU (made up) is 311 TMU, 0.1866 min at MTM100, 0.1555 at BSI 100.
+describe('a coded step in the step editor', () => {
+  const codedFile: SequenceFile = {
+    ...opened,
+    settings: { settings_version: 1, pace_level: 'MTM100', allowance_form: 'add-on', personal_fatigue_percent: 15, machine_delay_percent: 5 },
+    operations: [{ op_id: 'S10', step: 10, phase: 'assembly', operation: 'Fold label', kind: 'manual', predecessors: [], method: 'MTM-SD', codes: '2×KA KB', tmu: 311, basic_time_min: 0.1866, checked: true, time_basis: 'per_piece', source: 'table' }],
+  }
+  const library = { system: 'MTM-SD', name: 'Test library', version: '1', source: 'Made up', licence_holder: 'Nobody', code_count: 2, loaded_at: '2027-01-05T10:00:00Z', in_use: true }
+
+  function answerFor(codes: string, level: string) {
+    if (codes.split(/\s+/).some(code => !['2×KA', 'KB', 'KA'].includes(code)))
+      return new Response(JSON.stringify({ errors: [`${codes.split(/\s+/).find(code => !['2×KA', 'KB', 'KA'].includes(code))}: not in the MTM-SD library Test library 1`] }), { status: 422 })
+    const bsi = level === 'BSI100'
+    return new Response(JSON.stringify({ system: 'MTM-SD', pace_level: level, library: { name: 'Test library', version: '1' }, codes: [], tmu_sum: '311', minutes_per_tmu: bsi ? '0.0005' : '0.0006', basic_min: bsi ? '0.1555' : '0.1866' }), { status: 200 })
+  }
+
+  function backend(libraries: unknown[] = [library]) {
+    return vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === '/api/libraries' && init?.method === 'POST')
+        return new Response(JSON.stringify(library), { status: 201 })
+      if (path === '/api/libraries')
+        return new Response(JSON.stringify(libraries), { status: 200 })
+      if (path === '/api/codes/evaluate') {
+        const body = JSON.parse(String(init!.body))
+        return answerFor(body.codes, body.pace_level)
+      }
+      return new Response(JSON.stringify({ sequence: { version: 2 } }), { status: 201 })
+    })
+  }
+
+  const asks = (sent: ReturnType<typeof backend>) => sent.mock.calls.filter(call => call[0] === '/api/codes/evaluate').map(call => JSON.parse(String(call[1]!.body)))
+
+  it('opens with its codes worked out by the backend at the version\'s pace level, and its minutes not typed', async () => {
+    const sent = backend()
+    const editor = await mountEditor(codedFile, () => {}, sent)
+    mounted = editor
+    const { host } = editor
+    expect(asks(sent)).toEqual([{ system: 'MTM-SD', codes: '2×KA KB', pace_level: 'MTM100' }])
+    expect(cell(host, 'S10', 'method').textContent).toBe('MTM-SD')
+    expect(cell(host, 'S10', 'codes').textContent).toBe('2×KA KB')
+    expect(cell(host, 'S10', 'tmu').textContent).toBe('311')
+    expect(cell(host, 'S10', 'basic').textContent).toBe('0.1866')
+    // Typing over a coded step's minutes changes nothing: they are its codes'.
+    await open(host, 'S10', 'basic')
+    expect(cell(host, 'S10', 'basic').querySelector('input')).toBeNull()
+  })
+
+  it('names a refused code, shows no minutes for the step, and works it out again when the codes are fixed', async () => {
+    const sent = backend()
+    const editor = await mountEditor(codedFile, () => {}, sent)
+    mounted = editor
+    const { host } = editor
+    await type(host, 'S10', 'codes', '2×KA KX')
+    await settle()
+    expect(asks(sent).at(-1)).toEqual({ system: 'MTM-SD', codes: '2×KA KX', pace_level: 'MTM100' })
+    const errors = host.querySelector('[data-testid="codes-errors"]')!
+    expect(errors.textContent).toContain('These steps have no minutes yet, because their codes were refused:')
+    expect([...errors.querySelectorAll('li')].map(li => li.textContent)).toEqual(['S10: KX: not in the MTM-SD library Test library 1'])
+    expect([cell(host, 'S10', 'tmu').textContent, cell(host, 'S10', 'basic').textContent]).toEqual(['', ''])
+    await type(host, 'S10', 'codes', '2×KA KB')
+    await settle()
+    expect(errors.querySelectorAll('li')).toHaveLength(0)
+    expect(cell(host, 'S10', 'basic').textContent).toBe('0.1866')
+  })
+
+  it('a typed step picked into a time system takes codes; the pace level picked works every coded step out again and is saved', async () => {
+    const sent = backend()
+    const editor = await mountEditor(three, () => {}, sent)
+    mounted = editor
+    const { host } = editor
+    await pick(host, 'S20', 'method', 'MTM-SD')
+    await type(host, 'S20', 'codes', '2×KA KB')
+    await settle()
+    expect(cell(host, 'S20', 'basic').textContent).toBe('0.1866')
+    const pace = host.querySelector<HTMLSelectElement>('[data-testid="pace-field"] select')!
+    expect([...pace.options].map(option => option.textContent)).toEqual(['MTM100 (100,000 TMU per hour)', 'BSI 100 (2,000 TMU per minute)'])
+    pace.value = 'BSI100'
+    pace.dispatchEvent(new Event('change'))
+    await settle()
+    expect(asks(sent).at(-1)).toEqual({ system: 'MTM-SD', codes: '2×KA KB', pace_level: 'BSI100' })
+    expect(cell(host, 'S20', 'basic').textContent).toBe('0.1555')
+    await submit(host, 'Coded at BSI 100')
+    const save = sent.mock.calls.find(call => call[0] === '/api/products/tee/versions')!
+    const content = JSON.parse(String(save[1]!.body)).content
+    expect(content.settings.pace_level).toBe('BSI100')
+    expect(content.operations[1]).toMatchObject({ op_id: 'S20', method: 'MTM-SD', codes: '2×KA KB', source: 'table' })
+    expect(content.operations[0]).toEqual(three.operations[0])
+  })
+
+  it('lists the loaded libraries, loads a library file as it is, and works the coded steps out again', async () => {
+    const sent = backend()
+    const editor = await mountEditor(codedFile, () => {}, sent)
+    mounted = editor
+    const { host } = editor
+    const rows = [...host.querySelectorAll('[data-testid="library-list"] tbody tr')].map(tr => [...tr.children].map(td => td.textContent))
+    expect(rows).toEqual([['Test library', '1', 'MTM-SD', '2', 'Made up', 'In use']])
+    const before = asks(sent).length
+    const file = new File(['{"system": "MTM-SD"}'], 'library.json', { type: 'application/json' })
+    const input = host.querySelector<HTMLInputElement>('[data-testid="library-file"]')!
+    Object.defineProperty(input, 'files', { value: [file], configurable: true })
+    input.dispatchEvent(new Event('change'))
+    await settle()
+    const post = sent.mock.calls.find(call => call[0] === '/api/libraries' && call[1]?.method === 'POST')!
+    expect(post[1]!.body).toBe(file)
+    expect(host.querySelector('[data-testid="library-message"]')!.textContent).toBe('Loaded: Test library, version 1.')
+    expect(asks(sent).length).toBe(before + 1)
+  })
+
+  it('says so when no library is loaded yet', async () => {
+    const editor = await mountEditor(three, () => {}, backend([]))
+    mounted = editor
+    expect(editor.host.querySelector('[data-testid="no-library"]')!.textContent).toBe('No library is loaded yet.')
+  })
+
+  it('shows the backend\'s refusal of a library file, message by message', async () => {
+    const refusing = vi.fn(async (path: string, init?: RequestInit) => path === '/api/libraries' && init?.method === 'POST'
+      ? new Response(JSON.stringify({ errors: ['code APA: appears more than once'] }), { status: 422 })
+      : new Response('[]', { status: 200 }))
+    const editor = await mountEditor(three, () => {}, refusing)
+    mounted = editor
+    const input = editor.host.querySelector<HTMLInputElement>('[data-testid="library-file"]')!
+    Object.defineProperty(input, 'files', { value: [new File(['{}'], 'bad.json')], configurable: true })
+    input.dispatchEvent(new Event('change'))
+    await settle()
+    const errors = editor.host.querySelector('[data-testid="library-errors"]')!
+    expect(errors.querySelector('p')!.textContent).toBe('The library was not loaded:')
+    expect([...errors.querySelectorAll('li')].map(li => li.textContent)).toEqual(['code APA: appears more than once'])
   })
 })

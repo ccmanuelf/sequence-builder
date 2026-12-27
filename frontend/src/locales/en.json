@@ -128,7 +128,32 @@
     "refused": "Version {n} was not saved. The file check found:",
     "notSent": "Version {n} was not saved:",
     "ambiguous": "{step}: \"{raw}\" could be thousands or a decimal. Type it with a point for a decimal, or with no comma for thousands.",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "method": "Time system",
+    "pickMethod": "Pick a time system",
+    "methodWord": {
+      "timed": "Timed",
+      "typed": "Minutes typed",
+      "estimate": "Estimate",
+      "calculator": "Calculator",
+      "MTM-1": "MTM-1",
+      "MTM-SD": "MTM-SD",
+      "MTM-MEK": "MTM-MEK",
+      "MTM-2": "MTM-2",
+      "BasicMOST": "BasicMOST",
+      "MODAPTS": "MODAPTS",
+      "GSD": "GSD"
+    },
+    "codes": "Codes",
+    "tmu": "TMU sum",
+    "codesHeading": "These steps have no minutes yet, because their codes were refused:",
+    "codesUnreachable": "The codes could not be checked: the app's backend did not answer.",
+    "paceLevel": "Pace level",
+    "paceWord": {
+      "MTM100": "MTM100 (100,000 TMU per hour)",
+      "BSI100": "BSI 100 (2,000 TMU per minute)"
+    },
+    "paceHelp": "Steps timed by a time system get their basic minutes at this level. Saving the next version works every one of them out again."
   },
   "allowances": {
     "heading": "Allowances",
@@ -169,7 +194,16 @@
     "bundleApart": "This step's minutes are per bundle, so they are not added into the total per piece.",
     "totalTitle": "Total per piece",
     "bundlesNotInTotal": "Not in this total, because their minutes are per bundle: {ids}.",
-    "noPerPieceStep": "This version has no per-piece step, so it has no total per piece."
+    "noPerPieceStep": "This version has no per-piece step, so it has no total per piece.",
+    "tmuOf": "TMU, {code}",
+    "tmuSum": "TMU sum",
+    "minutesPerTmu": "Minutes per TMU",
+    "codesNote": "{system} codes {codes}, from the library {name}, version {version}, at {level}.",
+    "codesNewerAgrees": "{system} codes {codes}, saved with the library {savedName}, version {savedVersion}; the newest library, {name}, version {version}, still gives the same figures, at {level}.",
+    "codesDisagree": "This step's stored figures differ from what its codes give in the newest {system} library, {name}, version {version}, so no formula is shown for them; saving the next version works them out again.",
+    "codesMissing": "The newest {system} library, {name}, version {version}, does not hold {missing}, so no formula is shown; saving the next version is refused until the newest {system} library holds {missing} again or the step's codes change.",
+    "codesRefused": "This step's codes cannot be worked out now, so no formula is shown; saving the next version is refused until the reason below is fixed.",
+    "codesSavedWith": "It was saved with the library {name}, version {version}."
   },
   "phase": {
     "domain": {
@@ -266,7 +300,33 @@
         "p4": "\"See the math\" shows each formula, every group in parentheses, then its numbers.",
         "exampleMachine": "Example: a machine step of 0.5 basic minutes, with personal and fatigue 15% and machine delay 5%. Personal and fatigue, as a decimal = ((15) ÷ (100)) = 0.15. Machine delay, as a decimal = ((5) ÷ (100)) = 0.05. Allowance factor = ((1) + (0.15) + (0.05)) = 1.2. Allowed minutes = ((0.5) × (1.2)) = 0.6.",
         "exampleManual": "Example: a manual step of 0.2 basic minutes, with personal and fatigue 15%. Personal and fatigue, as a decimal = ((15) ÷ (100)) = 0.15. Allowance factor = ((1) + (0.15)) = 1.15. Allowed minutes = ((0.2) × (1.15)) = 0.23."
+      },
+      "timeSystems": {
+        "title": "Steps timed by a time system",
+        "p1": "A step can be timed by MTM-1, MTM-SD, MTM-MEK or MTM-2: in \"Edit steps\", pick it under Time system and type its codes in one line, separated by spaces. 3×CODE or 3xCODE counts a code three times; a count is a whole number from 1 to 999,999.",
+        "p2": "The app ships no time-system table. You load one, a JSON file per system, with \"Load a library file\". Each code is looked up in the newest library loaded for its system, by its whole text, never by its first letters. A code not there, blank codes or a count that is not a whole number are refused and named; no minutes are made up.",
+        "p3": "TMU are added exactly, then turned into basic minutes at the version's pace level: MTM100, 100,000 TMU per hour, or BSI 100, 2,000 TMU per minute. Every save works each coded step out again, so a new pace level recomputes them all.",
+        "exampleMtm": "Example: a library you load gives KA 5.6 TMU and KB 299.8 TMU (values made up for the example), and a step is coded \"2×KA KB\" at MTM100. TMU sum = (((2) × (5.6)) + (299.8)) = 311. Minutes per TMU = ((60) ÷ (100000)) = 0.0006. Basic minutes = ((311) × (0.0006)) = 0.1866.",
+        "exampleBsi": "Example: the same step at BSI 100. TMU sum = (((2) × (5.6)) + (299.8)) = 311. Minutes per TMU = ((1) ÷ ((20) × (100))) = 0.0005. Basic minutes = ((311) × (0.0005)) = 0.1555."
       }
     }
+  },
+  "libraries": {
+    "heading": "Time-system libraries",
+    "help": "The app ships no time-system table: load one, a JSON file per system, as the README describes. A step's codes are looked up in the newest library loaded for its system.",
+    "load": "Load a library file",
+    "name": "Name",
+    "version": "Version",
+    "system": "System",
+    "codeCount": "Codes",
+    "source": "Source",
+    "use": "Use",
+    "inUse": "In use",
+    "older": "Older",
+    "none": "No library is loaded yet.",
+    "loaded": "Loaded: {name}, version {version}.",
+    "same": "Already loaded, with the same content: {name}, version {version}.",
+    "refused": "The library was not loaded:",
+    "unreachable": "The library was not loaded: the app's backend did not answer."
   }
 }

@@ -1,4 +1,4 @@
-import type { Operation, VersionMinutes } from '@/lib/api'
+import type { CodesAnswer, Operation, VersionMinutes } from '@/lib/api'
 import type { Formula } from '@/lib/formula'
 import type { MathText } from '@/lib/mathView'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -6,8 +6,8 @@ import { createApp, h, nextTick } from 'vue'
 import { i18n } from '@/i18n'
 import en from '@/locales/en.json'
 import es from '@/locales/es.json'
-import { asText } from '@/lib/formula'
-import { allowanceFormulas, stepFormulas, totalFormulas } from '@/lib/mathView'
+import { asText, evaluate } from '@/lib/formula'
+import { allowanceFormulas, codeFormulas, stepFormulas, totalFormulas } from '@/lib/mathView'
 import MathView from '@/screens/MathView.vue'
 
 // SPEC AC4 on the page: allowed minutes = basic × (1 + personal and fatigue + machine delay where it applies), every
@@ -27,6 +27,7 @@ const answer: VersionMinutes = {
     { op_id: 'S30', kind: 'bundle_handling', time_basis: 'per_bundle', basic_min: '0.5', machine_run_min: null, machine_delay_applies: false, allowance_factor: '1.15', allowed_min: '0.575' },
   ],
   per_piece_total: { op_ids: ['S10', 'S20'], basic_min: '0.7', allowed_min: '0.83' },
+  coded: {},
 }
 
 const operations = answer.steps.map((step, i) => ({ op_id: step.op_id, step: (i + 1) * 10, operation: `Step ${step.op_id}` })) as Operation[]
@@ -52,6 +53,9 @@ function mathText(messages: typeof en, locale: string): MathText {
       allowedTotal: m.allowedTotal,
       perPiece: m.perPiece,
       perBundle: m.perBundle,
+      tmuOf: code => m.tmuOf.replace('{code}', code),
+      tmuSum: m.tmuSum,
+      minutesPerTmu: m.minutesPerTmu,
     },
   }
 }
@@ -168,5 +172,143 @@ describe('the math view on the page', () => {
     const host = await show('es')
     expect(formulas(host.querySelector('[data-step="S10"]')!)[1])
       .toEqual(['Minutos permitidos = ((Minutos básicos) × (Factor de tolerancia))', '= ((0,5) × (1,2)) = 0,6 min por pieza'])
+  })
+})
+
+// A coded step (SPEC S3): the backend's answer for "2×KA KB" on a library giving KA 5.6 and KB 299.8 TMU (made up),
+// 311 TMU, at MTM100 and at BSI 100 (backend/tests/test_codes.py checks the backend gives exactly these).
+function coded(level: 'MTM100' | 'BSI100'): CodesAnswer {
+  return {
+    system: 'MTM-SD',
+    pace_level: level,
+    library: { name: 'Test library', version: '1' },
+    codes: [{ code: 'KA', count: 2, tmu_each: '5.6', tmu: '11.2' }, { code: 'KB', count: 1, tmu_each: '299.8', tmu: '299.8' }],
+    tmu_sum: '311',
+    minutes_per_tmu: level === 'MTM100' ? '0.0006' : '0.0005',
+    basic_min: level === 'MTM100' ? '0.1866' : '0.1555',
+  }
+}
+
+describe('a coded step\'s formulas', () => {
+  const text = mathText(en, 'en')
+
+  it('adds the codes\' TMU, a counted code as its count times its TMU, then turns the sum into basic minutes', () => {
+    expect(lines(codeFormulas(coded('MTM100'), text))).toEqual([
+      ['TMU sum = (((2) × (TMU, KA)) + (TMU, KB))', '= (((2) × (5.6)) + (299.8)) = 311'],
+      ['Minutes per TMU = ((60) ÷ (100000))', '= ((60) ÷ (100000)) = 0.0006'],
+      ['Basic minutes = ((TMU sum) × (Minutes per TMU))', '= ((311) × (0.0006)) = 0.1866'],
+    ])
+    expect(lines(codeFormulas(coded('BSI100'), text)).slice(1)).toEqual([
+      ['Minutes per TMU = ((1) ÷ ((20) × (100)))', '= ((1) ÷ ((20) × (100))) = 0.0005'],
+      ['Basic minutes = ((TMU sum) × (Minutes per TMU))', '= ((311) × (0.0005)) = 0.1555'],
+    ])
+  })
+
+  it('shows one code alone, with no sum to make', () => {
+    const one = { ...coded('MTM100'), codes: [{ code: 'KB', count: 1, tmu_each: '299.8', tmu: '299.8' }], tmu_sum: '299.8', basic_min: '0.17988' }
+    expect(lines(codeFormulas(one, text))[0]).toEqual(['TMU sum = (TMU, KB)', '= (299.8) = 299.8'])
+  })
+
+  it('gives, worked by hand from the numbers shown, the backend\'s figures', () => {
+    for (const level of ['MTM100', 'BSI100'] as const) {
+      const [sum, perTmu] = codeFormulas(coded(level), text)
+      expect(sum!.result.value).toBe(311)
+      const term = { kind: 'group', op: '×', terms: [sum!.result, perTmu!.result].map(quantity => ({ kind: 'quantity', quantity })) } as const
+      expect(evaluate(term as Parameters<typeof evaluate>[0])).toBeCloseTo(Number(coded(level).basic_min), 12)
+    }
+  })
+})
+
+describe.each(Object.entries(languages))('the guide\'s time-system examples match the math view, in %s', (locale, messages) => {
+  const text = mathText(messages, locale)
+  const section = messages.guide.sections.timeSystems
+  const sentences = (example: string) => example.split(/(?<=\.)\s+(?=\p{Lu})/u).slice(1)
+  const said = (formulas: Formula[]) => formulas.map(f => `${f.result.label} ${asText(f.values)}.`)
+
+  it('at MTM100', () => {
+    expect(sentences(section.exampleMtm)).toEqual(said(codeFormulas(coded('MTM100'), text)))
+  })
+
+  it('at BSI 100', () => {
+    expect(sentences(section.exampleBsi)).toEqual(said(codeFormulas(coded('BSI100'), text)))
+  })
+})
+
+describe('a coded step in the math view on the page', () => {
+  let unmount: (() => void) | undefined
+  afterEach(() => {
+    unmount?.()
+    i18n.global.locale.value = 'en'
+  })
+
+  const clean = (element: Element) => element.textContent!.replace(/\s+/g, ' ').trim()
+
+  async function show(entry: VersionMinutes['coded'][string]) {
+    const host = document.createElement('div')
+    document.body.append(host)
+    const app = createApp({ render: () => h(MathView, { answer: { ...answer, coded: { S20: entry } }, operations }) }).use(i18n)
+    app.mount(host)
+    unmount = () => app.unmount()
+    await nextTick()
+    return host.querySelector('[data-step="S20"]')!
+  }
+
+  const library = { name: 'Test library', version: '1' }
+  const entry = (fields: Partial<VersionMinutes['coded'][string]>): VersionMinutes['coded'][string] => ({
+    system: 'MTM-SD',
+    codes: '2×KA KB',
+    evaluation: coded('MTM100'),
+    errors: [],
+    missing: [],
+    saved_library: library,
+    newest_library: library,
+    agrees: true,
+    ...fields,
+  })
+
+  it('shows its codes, their TMU sum and its basic minutes before its allowances, when they agree with the stored figures', async () => {
+    const step = await show(entry({}))
+    expect(clean(step.querySelector('[data-testid="codes-note"]')!))
+      .toBe('MTM-SD codes 2×KA KB, from the library Test library, version 1, at MTM100 (100,000 TMU per hour).')
+    const shown = [...step.querySelectorAll('[data-testid="formula"]')].map(f => clean(f.querySelector('p')!))
+    expect(shown.slice(0, 3)).toEqual([
+      'TMU sum = (((2) × (TMU, KA)) + (TMU, KB))',
+      'Minutes per TMU = ((60) ÷ (100000))',
+      'Basic minutes = ((TMU sum) × (Minutes per TMU))',
+    ])
+    expect(shown[3]).toMatch(/^Allowance factor/)
+  })
+
+  it('names the library it was saved with and the newest, when the newest still gives its figures', async () => {
+    const step = await show(entry({ saved_library: { name: 'Old library', version: '1' } }))
+    expect(clean(step.querySelector('[data-testid="codes-note"]')!)).toBe('MTM-SD codes 2×KA KB, saved with the library '
+      + 'Old library, version 1; the newest library, Test library, version 1, still gives the same figures, at MTM100 (100,000 TMU per hour).')
+    expect(step.querySelector('[data-codes]')).not.toBeNull()
+  })
+
+  it('shows no codes formula, and says why, when the newest library gives other figures', async () => {
+    const newer = { name: 'Test library', version: '2' }
+    const step = await show(entry({ agrees: false, evaluation: { ...coded('MTM100'), library: newer }, newest_library: newer }))
+    expect(step.querySelector('[data-codes]')).toBeNull()
+    expect(clean(step.querySelector('[data-testid="codes-disagree"]')!)).toBe('This step\'s stored figures differ from what '
+      + 'its codes give in the newest MTM-SD library, Test library, version 2, so no formula is shown for them; saving the next version works them out again.')
+    expect(clean(step.querySelector('[data-testid="codes-saved-with"]')!)).toBe('It was saved with the library Test library, version 1.')
+  })
+
+  it('says the next save is refused, apart from figures that differ, when a code is missing from the newest library', async () => {
+    const newer = { name: 'L', version: '2' }
+    const step = await show(entry({ codes: 'KC', agrees: false, evaluation: null, errors: ['KC: not in the MTM-SD library L 2'], missing: ['KC'], newest_library: newer }))
+    expect(step.querySelector('[data-codes]')).toBeNull()
+    expect(clean(step.querySelector('[data-testid="codes-disagree"]')!)).toBe('The newest MTM-SD library, L, version 2, does not '
+      + 'hold KC, so no formula is shown; saving the next version is refused until the newest MTM-SD library holds KC again or the step\'s codes change.')
+    expect(clean(step)).toContain('KC: not in the MTM-SD library L 2')
+    expect(clean(step)).toContain('It was saved with the library Test library, version 1.')
+  })
+
+  it('says the next save is refused when its codes cannot be worked out at all', async () => {
+    const step = await show(entry({ agrees: false, evaluation: null, errors: ['no MTM-SD library is loaded: load one first'], newest_library: null }))
+    expect(clean(step.querySelector('[data-testid="codes-disagree"]')!)).toBe('This step\'s codes cannot be worked out now, '
+      + 'so no formula is shown; saving the next version is refused until the reason below is fixed.')
+    expect(clean(step)).toContain('no MTM-SD library is loaded: load one first')
   })
 })

@@ -74,6 +74,55 @@ export interface VersionMinutes {
   machine_delay_decimal: string
   steps: StepMinutes[]
   per_piece_total: { op_ids: string[], basic_min: string, allowed_min: string } | null
+  // Each coded step's codes, worked out again against the newest library, and whether they still give the stored
+  // TMU and basic minutes (backend/app/main.py, coded_steps).
+  coded: Record<string, CodedStep>
+}
+
+// The time systems whose steps carry codes (backend/app/libraries.py, SYSTEMS).
+export const CODED_SYSTEMS = ['MTM-1', 'MTM-SD', 'MTM-MEK', 'MTM-2'] as const
+export type CodedSystem = typeof CODED_SYSTEMS[number]
+
+// The pace levels a sequence file names (format v1, settings.pace_level).
+export const PACE_LEVELS = ['MTM100', 'BSI100'] as const
+
+// A time-system library by its name and version.
+export interface LibraryName { name: string, version: string }
+
+// A step's codes worked out by the backend (backend/app/codes.py): every figure exact decimal text.
+export interface CodesAnswer {
+  system: CodedSystem
+  pace_level: typeof PACE_LEVELS[number]
+  library: LibraryName
+  codes: { code: string, count: number, tmu_each: string, tmu: string }[]
+  tmu_sum: string
+  minutes_per_tmu: string
+  basic_min: string
+}
+
+export interface CodedStep {
+  system: CodedSystem
+  codes: string | null
+  evaluation: CodesAnswer | null
+  errors: string[]
+  // The step's codes the newest library does not hold: the next save is refused until they are back or the step changes.
+  missing: string[]
+  // The library the step was saved with (none in a file saved before the format named it), and the newest loaded.
+  saved_library: LibraryName | null
+  newest_library: LibraryName | null
+  agrees: boolean
+}
+
+// A loaded time-system library, as GET /api/libraries lists it, newest first.
+export interface LibraryRow {
+  system: CodedSystem
+  name: string
+  version: string
+  source: string
+  licence_holder: string
+  code_count: number
+  loaded_at: string
+  in_use: boolean
 }
 
 export class ApiError extends Error {
@@ -82,20 +131,22 @@ export class ApiError extends Error {
   }
 }
 
+// The reader's messages, the API's own words, or the framework's checks on a malformed request, in that order.
+function messagesOf(body: any, status: number): string[] {
+  return Array.isArray(body?.errors)
+    ? body.errors
+    : typeof body?.detail === 'string'
+      ? [body.detail]
+      : Array.isArray(body?.detail)
+        ? body.detail.map((item: { msg?: unknown }) => String(item?.msg ?? item))
+        : [`HTTP ${status}`]
+}
+
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, init)
   const body = await response.json().catch(() => null)
-  if (!response.ok) {
-    // The reader's messages, the API's own words, or the framework's checks on a malformed request, in that order.
-    const messages: string[] = Array.isArray(body?.errors)
-      ? body.errors
-      : typeof body?.detail === 'string'
-        ? [body.detail]
-        : Array.isArray(body?.detail)
-          ? body.detail.map((item: { msg?: unknown }) => String(item?.msg ?? item))
-          : [`HTTP ${response.status}`]
-    throw new ApiError(response.status, messages)
-  }
+  if (!response.ok)
+    throw new ApiError(response.status, messagesOf(body, response.status))
   return body as T
 }
 
@@ -109,6 +160,21 @@ export const api = {
     call<VersionMinutes>(`/api/products/${encodeURIComponent(key)}/versions/${version}/minutes`),
   // The saved file as a download, exactly the stored text. The page links to it, so the browser saves it as a file.
   fileUrl: (key: string, version: number) => `/api/products/${encodeURIComponent(key)}/versions/${version}/file`,
+  libraries: () => call<LibraryRow[]>('/api/libraries'),
+  // The library file's bytes, sent as they are: the backend reads and checks the file itself.
+  loadLibrary: async (file: Blob) => {
+    const response = await fetch('/api/libraries', { method: 'POST', headers: { 'content-type': 'application/json' }, body: file })
+    const body = await response.json().catch(() => null)
+    if (!response.ok)
+      throw new ApiError(response.status, messagesOf(body, response.status))
+    return { row: body as LibraryRow, created: response.status === 201 }
+  },
+  evaluateCodes: (system: string, codes: string, paceLevel: string) =>
+    call<CodesAnswer>('/api/codes/evaluate', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ system, codes, pace_level: paceLevel }),
+    }),
   saveVersion: (key: string, content: SequenceContent, basedOnVersion: number | null) =>
     call<SequenceFile>(`/api/products/${encodeURIComponent(key)}/versions`, {
       method: 'POST',
