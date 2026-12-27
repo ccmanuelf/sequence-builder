@@ -113,12 +113,23 @@ describe.each(Object.entries(languages))('the guide\'s front door section, in %s
   })
 })
 
+// The Self-doc section names the button that opens a study, the mark button and the "wide spread" tag in quotes, by their
+// own labels. Its worked examples, readings from marks, the spread check and basic minutes, run through the backend in
+// backend/tests/test_guide_self_doc.py.
+describe.each(Object.entries(languages))('the guide\'s Self-doc section, in %s', (_locale, messages) => {
+  it('quotes the labels the page shows', () => {
+    const section = messages.guide.sections.selfDoc
+    const quoted = [section.p1, section.p2].flatMap(text => [...text.matchAll(/"([^"]+)"/g)].map(match => match[1]))
+    expect(quoted).toEqual([messages.study.open, messages.study.mark, messages.study.wideTag])
+  })
+})
+
 describe('the guide\'s sections', () => {
   it('are the same in both languages, in the same order, each with a title and at least one paragraph', () => {
     const enSections = sectionsOf(en)
     const esSections = sectionsOf(es)
     expect(Object.keys(esSections)).toEqual(Object.keys(enSections))
-    expect(Object.keys(enSections)).toEqual(['frontDoor', 'versions', 'editor', 'download', 'exports', 'allowances', 'timeSystems', 'gsd', 'mostModapts', 'lists', 'imports'])
+    expect(Object.keys(enSections)).toEqual(['frontDoor', 'versions', 'editor', 'download', 'exports', 'allowances', 'timeSystems', 'gsd', 'mostModapts', 'lists', 'imports', 'selfDoc'])
     for (const id of Object.keys(enSections)) {
       expect(Object.keys(esSections[id]!), id).toEqual(Object.keys(enSections[id]!))
       expect(Object.keys(enSections[id]!).filter(key => /^p\d+$/.test(key)).length, id).toBeGreaterThan(0)

@@ -419,6 +419,13 @@
         "p2": "Los minutos importados son de solo lectura. Una corrida nueva guarda la siguiente versión; sus materiales reemplazan los anteriores de esa calculadora donde quedan. Quitar un paso quita sus materiales.",
         "p3": "Los minutos de bordado quedan como básicos; los de arneses incluyen su tolerancia y quedan como permitidos; hilo da libras o gramos. Los materiales por orden se dividen entre sus piezas; conos, hojas y bobinas, redondeados al alza para la orden, resultan altos por pieza. Se rechaza, nombrando la causa, un archivo con tarifa o costo, de otra calculadora o de formato posterior.",
         "example": "Ejemplo: el archivo de ejemplo de la calculadora de bordado da 3,214339782655515 lb de hilo de bobina para una orden de 1500 piezas. Cantidad por pieza = ((3,214339782655515) ÷ (1500)) = 0,00214289318843701 lb."
+      },
+      "selfDoc": {
+        "title": "Estudio Self-doc",
+        "p1": "Un estudio Self-doc mide un paso con un video del propio teléfono. En una versión, \"Estudio Self-doc\" elige el paso; suba el video. Queda en esta instalación, nunca en la demostración pública, hasta que aprobarlo o descartarlo lo borra. Pulse \"Marcar el inicio de un ciclo\" en cada uno; la última cierra el último ciclo: 10 ciclos, 11 marcas. Las lecturas son los intervalos; cada marca guarda una imagen fija.",
+        "p2": "Califique el estudio lento (90), normal (100) o rápido (110), o un ciclo aparte. Los minutos básicos son la media de lecturas, cada una por su calificación ÷ 100. La revisión de dispersión pide N' = ((40 × √((N × Σx²) − (Σx × Σx))) ÷ (Σx))² ciclos para 95 % de confianza y ±5 % de exactitud (Novitasari et al. 2025, https://doi.org/10.19028/jtep.013.2.211-226, consultado 2026-12-27); sobre N, avisa y ofrece más ciclos o aprobar con \"dispersión amplia\". Aprobar guarda la siguiente versión, con el paso medido.",
+        "exampleEven": "Ejemplo (cifras inventadas, para ilustrar): marcas en 0, 30, 61, 90, 120, 152, 180, 210, 241, 270 y 300 segundos dan 10 lecturas: 30, 31, 29, 30, 32, 28, 30, 31, 29 y 30 segundos. Ciclos necesarios = ((40 × √((10 × 9012) − (300 × 300))) ÷ (300))² = 2,13333, no más de 10: sin aviso. Con calificación rápido (110): suma calificada = 330 s; minutos básicos = (((330) ÷ (10)) ÷ (60)) = 0,55.",
+        "exampleWide": "Ejemplo (cifras inventadas, para ilustrar): lecturas de 20, 40, 30, 30, 25, 35, 30, 30, 20 y 40 segundos dan ciclos necesarios = ((40 × √((10 × 9450) − (300 × 300))) ÷ (300))² = 80, más de 10: la aplicación avisa y ofrece 80 ciclos."
       }
     }
   },
@@ -542,5 +549,68 @@
     "dropped": "Al guardar la versión {n} quedan fuera estas líneas de material, porque se quitó su paso:",
     "droppedLine": "{item}, {quantity} {unit} por pieza (paso {step})",
     "roundedUp": "Redondeado hacia arriba para toda la orden, así que por pieza resulta alto."
+  },
+  "study": {
+    "open": "Estudio Self-doc",
+    "heading": "Estudio Self-doc",
+    "lead": "Mida un paso con un video grabado con la cámara del propio teléfono. El video se queda en esta instalación mientras el estudio está abierto y se borra al aprobarlo; las marcas, las calificaciones y una imagen fija por ciclo se conservan.",
+    "off": "La carga de videos está desactivada en esta instalación, como en la demostración pública, así que aquí no se puede iniciar un estudio. Use la aplicación en su propia máquina para medir un paso con un estudio Self-doc.",
+    "step": "Paso a estudiar",
+    "start": "Iniciar un estudio de este paso, versión {n}",
+    "list": "Estudios de este producto",
+    "number": "Estudio",
+    "status": "Estado",
+    "openColumn": "Abrir",
+    "openStatus": "Abierto",
+    "approvedAs": "Aprobado como versión {n}",
+    "openStudy": "Abrir el estudio {n}",
+    "title": "Estudio {n}: {id} · {operation}, versión {v}",
+    "approved": "Aprobado: guardado como versión {n}, con el paso medido. El video se borró; las marcas, las calificaciones y las imágenes fijas se conservan.",
+    "approvedWide": "Aprobado con la etiqueta dispersión amplia: guardado como versión {n}, con el paso medido. El video se borró; las marcas, las calificaciones y las imágenes fijas se conservan.",
+    "video": "Video de la cámara del teléfono (MP4, MOV o WebM, hasta {size})",
+    "upload": "Subir el video",
+    "player": "El video del estudio",
+    "marks": "Marcas: {n} de {m}. {cycles} ciclos llevan {m} marcas: una al inicio de cada ciclo y la última al final del ciclo {cycles}.",
+    "mark": "Marcar el inicio de un ciclo",
+    "undo": "Deshacer la última marca",
+    "notAfter": "Reproduzca o mueva el video más allá de la última marca: cada marca va después de la anterior.",
+    "rating": "Calificación de todo el estudio",
+    "ratingName": "{word} ({n})",
+    "ratingWord": {
+      "slow": "Lento",
+      "normal": "Normal",
+      "fast": "Rápido"
+    },
+    "ratingGuide": {
+      "slow": "Más lento que el ritmo constante que un operador capacitado mantiene todo el turno: dudas, alcances de más, espera del trabajo.",
+      "normal": "El ritmo constante que un operador capacitado mantiene todo el turno, sin prisa y sin esperas.",
+      "fast": "Más vivo que ese ritmo constante, sin movimientos de más, más de lo que un operador mantiene todo el turno."
+    },
+    "readings": "Lecturas, los intervalos entre marcas",
+    "cycle": "Ciclo",
+    "still": "Imagen fija",
+    "stillOf": "Imagen fija del ciclo {n}",
+    "seconds": "Lectura, s",
+    "minutes": "Lectura, min",
+    "cycleRating": "Calificación",
+    "cycleRatingOf": "Calificación del ciclo {n}",
+    "asStudy": "Como el estudio ({n})",
+    "requiredLine": "Ciclos necesarios = (({factor} × √(({n} × {squares}) − ({sum} × {sum}))) ÷ ({sum}))² = {required}",
+    "wide": "Las lecturas tienen una dispersión amplia: para {confidence} % de confianza y ±{accuracy} % de exactitud piden {required} ciclos, más que los {n} tomados. Tome más ciclos o apruebe el estudio con la etiqueta dispersión amplia.",
+    "even": "Para {confidence} % de confianza y ±{accuracy} % de exactitud estas lecturas piden {required} ciclos, no más que los {n} tomados.",
+    "ratedSumLine": "Suma calificada = Σ((lectura) × ((calificación) ÷ (100))) = {sum} s",
+    "basicLine": "Minutos básicos = ((({sum}) ÷ ({n})) ÷ (60)) = {basic}",
+    "more": "Tomar {n} ciclos",
+    "approve": "Aprobar y guardar la versión {n}",
+    "approveWide": "Aprobar con la etiqueta dispersión amplia y guardar la versión {n}",
+    "wideTag": "dispersión amplia",
+    "saved": "Versión {n} guardada con {id} medido; el video se borró.",
+    "approveOwner": "Solo el responsable del estudio lo aprueba, y esta sesión no es ese responsable.",
+    "approveStills": "Los ciclos {cycles} aún no tienen imagen fija, así que el estudio no se puede aprobar: deshaga hasta ellos y márquelos de nuevo.",
+    "discard": "Descartar este estudio",
+    "discardConfirm": "¿Descartar el estudio {n}? Se borran su video, sus marcas, sus calificaciones y sus imágenes fijas, y no se puede deshacer. La versión estudiada queda como está.",
+    "discardYes": "Sí, descartar el estudio {n}",
+    "discardNo": "Conservarlo",
+    "discarded": "El estudio {n} se descartó: se borraron su video, sus marcas, sus calificaciones y sus imágenes fijas."
   }
 }

@@ -10,6 +10,66 @@ export function mayRelease(session: Session | null) {
   return session !== null && (session.role === 'poweruser' || session.role === 'admin')
 }
 
+// Who may approve a Self-doc study (SPEC S4: the supervisor, the default owner). In solo mode the one user is Admin,
+// who may; the page's one check, beside the backend's own (backend/app/main.py, may_approve_study), where team mode's
+// check goes (SB11).
+export function mayApproveStudy(session: Session | null) {
+  return session !== null && session.role === 'admin'
+}
+
+// What this install allows (GET /api/features): video upload is off in demo mode (SPEC D1).
+export interface Features { video_upload: boolean, max_video_bytes: number, video_types: string[] }
+
+// A Self-doc study as the backend keeps and works it out (backend/app/studies.py): its marks in seconds, its readings,
+// and, once every cycle is marked, the spread check and the basic minutes, each figure as exact decimal text.
+export interface StudyReading { cycle: number, seconds: string, minutes: string, rating: number, rated_apart: boolean }
+export interface StudySpread {
+  factor: number
+  confidence_percent: number
+  accuracy_percent: number
+  n: number
+  sum: string
+  sum_of_squares: string
+  required: string
+  wide: boolean
+  offer_cycles: number | null
+}
+export interface SelfDocStudy {
+  id: number
+  product_key: string
+  version: number
+  op_id: string
+  operation: string
+  created_at: string
+  video: boolean
+  cycles: number
+  marks: number[]
+  rating: 'slow' | 'normal' | 'fast'
+  cycle_ratings: Record<string, 'slow' | 'normal' | 'fast'>
+  status: 'open' | 'approved'
+  approved_version: number | null
+  approved_at: string | null
+  wide_spread: boolean
+  stills: number[]
+  marks_needed: number
+  readings: StudyReading[]
+  complete: boolean
+  spread: StudySpread | null
+  basic: { rated_sum: string, n: number, basic_min: string } | null
+}
+// The type a video is sent as: the browser's, or, where it gives none (a .mov on Windows, often), the one its name's
+// extension says, from the types the backend takes (backend/app/main.py, VIDEO_TYPES); with neither, none, which the
+// backend refuses by name.
+const VIDEO_EXTENSIONS: Record<string, string> = { mp4: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm' }
+export function videoTypeOf(file: Blob & { name?: string }): string {
+  if (file.type)
+    return file.type
+  const extension = file.name?.split('.').at(-1)?.toLowerCase() ?? ''
+  return VIDEO_EXTENSIONS[extension] ?? 'application/octet-stream'
+}
+
+export interface StudyMarking { cycles: number, marks: number[], rating: SelfDocStudy['rating'], cycle_ratings: SelfDocStudy['cycle_ratings'] }
+
 export interface ProductRow {
   key: string
   product_name: string
@@ -424,6 +484,36 @@ export const api = {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ based_on_version: basedOnVersion, content, file, work, materials }),
+    }),
+  features: () => call<Features>('/api/features'),
+  studies: (key: string) => call<SelfDocStudy[]>(`/api/products/${encodeURIComponent(key)}/studies`),
+  newStudy: (key: string, version: number, opId: string) =>
+    call<SelfDocStudy>(`/api/products/${encodeURIComponent(key)}/studies`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ version, op_id: opId }),
+    }),
+  study: (id: number) => call<SelfDocStudy>(`/api/studies/${id}`),
+  // The video's bytes as the file holds them, with its type; the backend checks both and keeps it beside its database.
+  uploadVideo: (id: number, file: Blob & { name?: string }) =>
+    call<SelfDocStudy>(`/api/studies/${id}/video`, { method: 'PUT', headers: { 'content-type': videoTypeOf(file) }, body: file }),
+  // The study's video, played back on the page while the study is open.
+  videoUrl: (id: number) => `/api/studies/${id}/video`,
+  markStudy: (id: number, marking: StudyMarking) =>
+    call<SelfDocStudy>(`/api/studies/${id}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(marking) }),
+  putStill: (id: number, cycle: number, jpeg: Blob) =>
+    call<SelfDocStudy>(`/api/studies/${id}/stills/${cycle}`, { method: 'PUT', headers: { 'content-type': 'image/jpeg' }, body: jpeg }),
+  // A cycle's still; `taken` changes the address when the still is taken again, so the browser shows the new one.
+  stillUrl: (id: number, cycle: number, taken: number) => `/api/studies/${id}/stills/${cycle}?taken=${taken}`,
+  // An open study removed with its marks, ratings, stills and video; an approved one is refused.
+  discardStudy: (id: number) => call<{ discarded: number }>(`/api/studies/${id}`, { method: 'DELETE' }),
+  // Saves the next version with the step measured and deletes the video; tagged wide spread only when the readings
+  // spread widely.
+  approveStudy: (id: number, wideSpread: boolean) =>
+    call<{ version: SequenceFile, study: SelfDocStudy }>(`/api/studies/${id}/approve`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ wide_spread: wideSpread }),
     }),
   saveVersion: (key: string, content: SequenceContent, basedOnVersion: number | null) =>
     call<SequenceFile>(`/api/products/${encodeURIComponent(key)}/versions`, {

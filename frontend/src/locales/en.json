@@ -419,6 +419,13 @@
         "p2": "Imported minutes are read-only. A new run saves the next version; its material lines replace that calculator's earlier ones where they land. Removing a step removes its material lines.",
         "p3": "Embroidery's minutes land as basic minutes; the panel harness's hold its allowance and land as allowed minutes. Thread consumption gives pounds or grams. Whole-order material lines are divided by the pieces; cones, sheets and bobbins, rounded up for the order, read high per piece. A file with a rate or cost, from another calculator or in a newer format is refused by name.",
         "example": "Example: the embroidery calculator's example file gives 3.214339782655515 lb of bobbin thread for an order of 1500 pieces. Quantity per piece = ((3.214339782655515) ÷ (1500)) = 0.00214289318843701 lb."
+      },
+      "selfDoc": {
+        "title": "Self-doc study",
+        "p1": "A Self-doc study times one step from a video recorded with the phone's own camera. In a version, \"Self-doc study\" picks the step; upload the video. It stays on this install, never in the public demo, until approval or a discard deletes it. Press \"Mark a cycle start\" at each cycle start; the last mark ends the last cycle: 10 cycles take 11 marks. Readings are the gaps between marks; each mark keeps a still.",
+        "p2": "Rate the study slow (90), normal (100) or fast (110), or one cycle apart. Basic minutes are the mean of the readings, each at its rating ÷ 100. The spread check asks for N' = ((40 × √((N × Σx²) − (Σx × Σx))) ÷ (Σx))² cycles for 95% confidence and ±5% accuracy (Novitasari et al. 2025, https://doi.org/10.19028/jtep.013.2.211-226, retrieved 2026-12-27); above N, the app warns and offers more cycles or approval tagged \"wide spread\". Approval saves the next version, the step measured.",
+        "exampleEven": "Example (made-up figures, to illustrate): marks at 0, 30, 61, 90, 120, 152, 180, 210, 241, 270 and 300 seconds give 10 readings: 30, 31, 29, 30, 32, 28, 30, 31, 29 and 30 seconds. Required cycles = ((40 × √((10 × 9012) − (300 × 300))) ÷ (300))² = 2.13333, not above 10: no warning. Rated fast (110): rated sum = 330 s; basic minutes = (((330) ÷ (10)) ÷ (60)) = 0.55.",
+        "exampleWide": "Example (made-up figures, to illustrate): readings of 20, 40, 30, 30, 25, 35, 30, 30, 20 and 40 seconds give required cycles = ((40 × √((10 × 9450) − (300 × 300))) ÷ (300))² = 80, above 10: the app warns and offers 80 cycles."
       }
     }
   },
@@ -542,5 +549,68 @@
     "dropped": "Saving version {n} leaves out these material lines, because their step was removed:",
     "droppedLine": "{item}, {quantity} {unit} per piece (step {step})",
     "roundedUp": "Rounded up for the whole order, so it reads high per piece."
+  },
+  "study": {
+    "open": "Self-doc study",
+    "heading": "Self-doc study",
+    "lead": "Time one step from a video recorded with the phone's own camera. The video stays on this install while the study is open and is deleted when it is approved; the marks, ratings and one still per cycle stay.",
+    "off": "Video upload is off on this install, as in the public demo, so no study can be started here. Run the app on your own machine to time a step by a Self-doc study.",
+    "step": "Step to study",
+    "start": "Start a study of this step, version {n}",
+    "list": "Studies of this product",
+    "number": "Study",
+    "status": "Status",
+    "openColumn": "Open",
+    "openStatus": "Open",
+    "approvedAs": "Approved as version {n}",
+    "openStudy": "Open study {n}",
+    "title": "Study {n}: {id} · {operation}, version {v}",
+    "approved": "Approved: saved as version {n}, the step measured. The video was deleted; the marks, ratings and stills are kept.",
+    "approvedWide": "Approved tagged wide spread: saved as version {n}, the step measured. The video was deleted; the marks, ratings and stills are kept.",
+    "video": "Video from the phone's camera (MP4, MOV or WebM, up to {size})",
+    "upload": "Upload the video",
+    "player": "The study's video",
+    "marks": "Marks: {n} of {m}. {cycles} cycles take {m} marks: one at each cycle start, the last one ending cycle {cycles}.",
+    "mark": "Mark a cycle start",
+    "undo": "Undo the last mark",
+    "notAfter": "Play or move the video past the last mark first: each mark comes after the one before it.",
+    "rating": "Rating for the whole study",
+    "ratingName": "{word} ({n})",
+    "ratingWord": {
+      "slow": "Slow",
+      "normal": "Normal",
+      "fast": "Fast"
+    },
+    "ratingGuide": {
+      "slow": "Slower than a steady pace a trained operator keeps all shift: hesitations, extra reaches, waiting on the work.",
+      "normal": "A steady pace a trained operator keeps all shift, with no rush and no waiting.",
+      "fast": "Brisker than that steady pace, with no wasted motion, more than an operator keeps all shift."
+    },
+    "readings": "Readings, the gaps between marks",
+    "cycle": "Cycle",
+    "still": "Still",
+    "stillOf": "Still of cycle {n}",
+    "seconds": "Reading, s",
+    "minutes": "Reading, min",
+    "cycleRating": "Rating",
+    "cycleRatingOf": "Rating of cycle {n}",
+    "asStudy": "As the study ({n})",
+    "requiredLine": "Required cycles = (({factor} × √(({n} × {squares}) − ({sum} × {sum}))) ÷ ({sum}))² = {required}",
+    "wide": "The readings spread widely: for {confidence}% confidence and ±{accuracy}% accuracy they ask for {required} cycles, more than the {n} taken. Take more cycles, or approve the study tagged wide spread.",
+    "even": "For {confidence}% confidence and ±{accuracy}% accuracy these readings ask for {required} cycles, not more than the {n} taken.",
+    "ratedSumLine": "Rated sum = Σ((reading) × ((rating) ÷ (100))) = {sum} s",
+    "basicLine": "Basic minutes = ((({sum}) ÷ ({n})) ÷ (60)) = {basic}",
+    "more": "Take {n} cycles",
+    "approve": "Approve and save version {n}",
+    "approveWide": "Approve tagged wide spread and save version {n}",
+    "wideTag": "wide spread",
+    "saved": "Version {n} saved with {id} measured; the video was deleted.",
+    "approveOwner": "Only the study's owner approves it, and this session is not that owner.",
+    "approveStills": "Cycles {cycles} have no still yet, so the study can't be approved: undo back to them and mark them again.",
+    "discard": "Discard this study",
+    "discardConfirm": "Discard study {n}? Its video, marks, ratings and stills are deleted, and it can't be undone. The version studied stays as it is.",
+    "discardYes": "Yes, discard study {n}",
+    "discardNo": "Keep it",
+    "discarded": "Study {n} was discarded: its video, marks, ratings and stills were deleted."
   }
 }
