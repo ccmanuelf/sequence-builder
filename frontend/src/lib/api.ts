@@ -53,6 +53,29 @@ export interface SequenceFile extends SequenceContent {
   sequence: SequenceContent['sequence'] & { version: number, based_on_version: number | null }
 }
 
+// A saved version's minutes, worked out by the backend (backend/app/allowances.py), the one place allowed minutes are
+// worked out. Every figure is exact decimal text, shown with every digit it has.
+export interface StepMinutes {
+  op_id: string
+  kind: Operation['kind']
+  time_basis: Operation['time_basis']
+  basic_min: string
+  machine_run_min: string | null
+  machine_delay_applies: boolean
+  allowance_factor: string
+  allowed_min: string
+}
+
+export interface VersionMinutes {
+  allowance_form: 'add-on'
+  personal_fatigue_percent: string
+  machine_delay_percent: string
+  personal_fatigue_decimal: string
+  machine_delay_decimal: string
+  steps: StepMinutes[]
+  per_piece_total: { op_ids: string[], basic_min: string, allowed_min: string } | null
+}
+
 export class ApiError extends Error {
   constructor(readonly status: number, readonly messages: string[]) {
     super(messages.join('; '))
@@ -82,6 +105,8 @@ export const api = {
   versions: (key: string) => call<VersionRow[]>(`/api/products/${encodeURIComponent(key)}/versions`),
   version: (key: string, version: number) =>
     call<SequenceFile>(`/api/products/${encodeURIComponent(key)}/versions/${version}`),
+  minutes: (key: string, version: number) =>
+    call<VersionMinutes>(`/api/products/${encodeURIComponent(key)}/versions/${version}/minutes`),
   // The saved file as a download, exactly the stored text. The page links to it, so the browser saves it as a file.
   fileUrl: (key: string, version: number) => `/api/products/${encodeURIComponent(key)}/versions/${version}/file`,
   saveVersion: (key: string, content: SequenceContent, basedOnVersion: number | null) =>
@@ -112,6 +137,9 @@ export const DEFAULT_SETTINGS = {
 
 // The kinds of step the format knows (format v1, operation.kind).
 export const KINDS = ['manual', 'machine_held', 'bundle_handling'] as const
+
+// A step's time basis (format v1, operation.time_basis): its minutes are per piece, or per bundle.
+export const TIME_BASES = ['per_piece', 'per_bundle'] as const
 
 // The built-in phase lists, per domain (SPEC D5). Each is a phase key in the format; its name comes from the locale.
 export const PHASE_LISTS = [

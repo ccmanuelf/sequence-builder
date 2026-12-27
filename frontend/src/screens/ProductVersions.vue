@@ -1,16 +1,18 @@
 <script setup lang="ts">
-import type { SequenceFile, VersionRow } from '@/lib/api'
-import { IconArrowLeft, IconDownload, IconPencil } from '@tabler/icons-vue'
+import type { SequenceFile, VersionMinutes, VersionRow } from '@/lib/api'
+import { IconArrowLeft, IconDownload, IconMath, IconPencil } from '@tabler/icons-vue'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import StatusChip from '@/components/shared/StatusChip.vue'
 import { api, ApiError } from '@/lib/api'
-import { showMinutes } from '@/lib/steps'
+import { showExact, showMinutes } from '@/lib/steps'
+import MathView from '@/screens/MathView.vue'
 import StepEditor from '@/screens/StepEditor.vue'
 
 // One product: its versions, newest first, and the one picked, read only, with its file to download. A saved version
 // is never edited (SPEC AC1): the step editor opens on the version shown and saves the change as the next number,
-// based on it, and the version just saved is shown.
+// based on it, and the version just saved is shown. Its allowed minutes come from the backend, worked out from the
+// stored basic minutes and allowances (SPEC AC4), and its math view is one tap away (SPEC S1).
 const props = defineProps<{ productKey: string }>()
 const emit = defineEmits<{ back: [] }>()
 
@@ -18,6 +20,8 @@ const { t, locale } = useI18n()
 
 const versions = ref<VersionRow[]>([])
 const shown = ref<SequenceFile | null>(null)
+const minutesOf = ref<VersionMinutes | null>(null)
+const mathOpen = ref(false)
 const errors = ref<string[]>([])
 const editing = ref(false)
 
@@ -32,9 +36,16 @@ function failed(error: unknown) {
   errors.value = error instanceof ApiError ? error.messages : [t('products.unreachable')]
 }
 
+// A step's figures from the backend, by id.
+const figures = computed(() => new Map((minutesOf.value?.steps ?? []).map(step => [step.op_id, step])))
+const bundleSteps = computed(() => (minutesOf.value?.steps ?? []).filter(step => step.time_basis === 'per_bundle'))
+const exact = (value: string) => showExact(value, locale.value)
+
 async function show(version: number) {
   try {
-    shown.value = await api.version(props.productKey, version)
+    const [file, answer] = await Promise.all([api.version(props.productKey, version), api.minutes(props.productKey, version)])
+    shown.value = file
+    minutesOf.value = answer
     errors.value = []
   }
   catch (error) {
@@ -97,9 +108,15 @@ onMounted(() => load())
           <span data-testid="based-on">{{ shown.sequence.based_on_version === null ? t('products.firstVersion') : t('products.basedOn', { n: shown.sequence.based_on_version }) }}</span>
           <span v-if="shown.sequence.note" data-testid="version-note">{{ shown.sequence.note }}</span>
         </div>
+        <p v-if="minutesOf" class="mb-3" data-testid="allowances">
+          {{ t('allowances.shown', { pf: exact(minutesOf.personal_fatigue_percent), md: exact(minutesOf.machine_delay_percent) }) }}
+        </p>
         <div class="mb-3 flex flex-wrap gap-2">
           <button v-if="!editing" type="button" class="obtn" @click="editing = true">
             <IconPencil class="ic" aria-hidden="true" />{{ t('editor.open') }}
+          </button>
+          <button v-if="!editing && minutesOf" type="button" class="obtn" :aria-pressed="mathOpen" data-testid="math-button" @click="mathOpen = !mathOpen">
+            <IconMath class="ic" aria-hidden="true" />{{ t('calc.seeTheMath') }}
           </button>
           <a class="obtn" :href="api.fileUrl(productKey, shown.sequence.version)" download>
             <IconDownload class="ic" aria-hidden="true" />{{ t('editor.download', { n: shown.sequence.version }) }}
@@ -113,26 +130,59 @@ onMounted(() => load())
           @saved="saved"
           @cancel="editing = false"
         />
-        <div v-else class="overflow-x-auto">
+        <template v-else>
+        <div class="overflow-x-auto">
         <table class="w-full text-left" data-testid="step-table">
           <thead>
             <tr>
               <th scope="col" class="num">{{ t('products.step') }}</th>
               <th scope="col">{{ t('products.operation') }}</th>
               <th scope="col">{{ t('products.kind') }}</th>
+              <th scope="col">{{ t('allowances.timeBasis') }}</th>
               <th scope="col" class="num">{{ t('products.basicMinutes') }}</th>
+              <th scope="col" class="num">{{ t('allowances.machineRun') }}</th>
+              <th scope="col" class="num">{{ t('allowances.allowed') }}</th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="op in shown.operations" :key="op.op_id">
+            <tr v-for="op in shown.operations" :key="op.op_id" :data-op="op.op_id">
               <td class="num">{{ op.step }}</td>
               <td>{{ op.operation }}</td>
               <td>{{ t(`products.kindWord.${op.kind}`) }}</td>
+              <td>{{ t(`allowances.basisWord.${op.time_basis}`) }}</td>
               <td class="num">{{ minutes(op.basic_time_min) }}</td>
+              <td class="num" data-col="machine-run">{{ typeof op.machine_run_min === 'number' ? minutes(op.machine_run_min) : '' }}</td>
+              <td class="num" data-col="allowed">{{ figures.get(op.op_id) ? exact(figures.get(op.op_id)!.allowed_min) : '' }}</td>
             </tr>
           </tbody>
         </table>
         </div>
+        <!-- The total per piece, with the steps whose time basis is per bundle apart: their minutes are not added in. -->
+        <div v-if="minutesOf" class="mt-4 overflow-x-auto">
+        <table class="text-left" data-testid="totals">
+          <thead>
+            <tr>
+              <th scope="col"><span class="sr-only">{{ t('allowances.what') }}</span></th>
+              <th scope="col" class="num">{{ t('products.basicMinutes') }}</th>
+              <th scope="col" class="num">{{ t('allowances.allowed') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-if="minutesOf.per_piece_total" data-total="per-piece">
+              <th scope="row">{{ t('allowances.totalPerPiece') }}</th>
+              <td class="num">{{ exact(minutesOf.per_piece_total.basic_min) }}</td>
+              <td class="num">{{ exact(minutesOf.per_piece_total.allowed_min) }}</td>
+            </tr>
+            <tr v-for="step in bundleSteps" :key="step.op_id" :data-total="step.op_id">
+              <th scope="row">{{ t('allowances.bundleStep', { id: step.op_id }) }}</th>
+              <td class="num">{{ exact(step.basic_min) }}</td>
+              <td class="num">{{ exact(step.allowed_min) }}</td>
+            </tr>
+          </tbody>
+        </table>
+        </div>
+        <MathView v-if="mathOpen && minutesOf" class="mt-6" :answer="minutesOf" :operations="shown.operations" />
+        </template>
       </section>
     </template>
   </div>
@@ -141,6 +191,7 @@ onMounted(() => load())
 <style scoped>
 th, td { padding: 8px 12px 8px 0; border-bottom: 1px solid var(--border); vertical-align: middle; }
 th { font-weight: 600; color: var(--muted-foreground); }
+tbody th { color: var(--foreground); }
 .obtn:disabled { opacity: 0.55; cursor: not-allowed; }
 a.obtn { text-decoration: none; }
 </style>

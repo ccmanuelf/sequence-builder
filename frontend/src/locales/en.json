@@ -130,6 +130,47 @@
     "ambiguous": "{step}: \"{raw}\" could be thousands or a decimal. Type it with a point for a decimal, or with no comma for thousands.",
     "cancel": "Cancel"
   },
+  "allowances": {
+    "heading": "Allowances",
+    "help": "Added on to basic minutes: personal and fatigue on every step, machine delay on machine steps only. They are saved with the steps, as the next version.",
+    "personalFatigue": "Personal and fatigue, %",
+    "machineDelay": "Machine delay, %",
+    "shown": "Allowances, added on: personal and fatigue {pf}% on every step; machine delay {md}% on machine steps.",
+    "timeBasis": "Time basis",
+    "basisWord": {
+      "per_piece": "Per piece",
+      "per_bundle": "Per bundle"
+    },
+    "machineRun": "Machine run minutes",
+    "allowed": "Allowed minutes",
+    "what": "Figure",
+    "totalPerPiece": "Total per piece",
+    "bundleStep": "{id}, per bundle (not in the total)"
+  },
+  "math": {
+    "lead": "Each formula, then this version's numbers in it, so you can check it with a calculator. Names in parentheses are inputs or earlier results; work the innermost parentheses first.",
+    "basic": "Basic minutes",
+    "personalFatiguePercent": "Personal and fatigue, %",
+    "personalFatigueDecimal": "Personal and fatigue, as a decimal",
+    "machineDelayPercent": "Machine delay, %",
+    "machineDelayDecimal": "Machine delay, as a decimal",
+    "factor": "Allowance factor",
+    "allowed": "Allowed minutes",
+    "basicOf": "Basic minutes, {id}",
+    "allowedOf": "Allowed minutes, {id}",
+    "basicTotal": "Basic minutes, total per piece",
+    "allowedTotal": "Allowed minutes, total per piece",
+    "perPiece": "min per piece",
+    "perBundle": "min per bundle",
+    "allowancesTitle": "Allowances",
+    "allowancesResult": "{pf}% and {md}%",
+    "noMachineDelay": "Machine delay is added on machine steps only, so it is not in this step's factor.",
+    "machineRun": "Machine run time: {n} min. It is shown beside basic minutes and is not part of allowed minutes.",
+    "bundleApart": "This step's minutes are per bundle, so they are not added into the total per piece.",
+    "totalTitle": "Total per piece",
+    "bundlesNotInTotal": "Not in this total, because their minutes are per bundle: {ids}.",
+    "noPerPieceStep": "This version has no per-piece step, so it has no total per piece."
+  },
   "phase": {
     "domain": {
       "sewing": "Sewing",
@@ -216,6 +257,15 @@
         "p1": "\"Download version N\" saves the version shown as its sequence file: one JSON file, exactly as it was stored, with the product's key and the version number in its name.",
         "p2": "Every saved version passed the file check, so the file reads in any app that reads the sequence format (version 1), such as ALB-SAM, the line balancing app. It holds the steps with their basic minutes and the settings each reader needs.",
         "p3": "Downloading changes nothing: the version stays as it is, and you can download it again at any time."
+      },
+      "allowances": {
+        "title": "Allowances and the math view",
+        "p1": "Each version holds two allowances, added on to basic minutes: personal and fatigue on every step (15% to start) and machine delay on machine steps (5% to start). In solo mode you are Admin and may change them under \"Edit steps\"; the change saves the next version.",
+        "p2": "Allowed minutes = basic minutes × (1 + personal and fatigue + machine delay, where it applies), each percent as a decimal. Basic and allowed minutes stay two values: the file holds basic minutes and the allowances, and allowed minutes are worked out each time, unrounded.",
+        "p3": "Machine run time (the machine's unattended time) shows beside basic minutes; no rule for it is set yet, so it does not change allowed minutes. A step whose time basis is per bundle stays out of the total per piece; ALB-SAM spreads its minutes over a bundle's pieces.",
+        "p4": "\"See the math\" shows each formula, every group in parentheses, then its numbers.",
+        "exampleMachine": "Example: a machine step of 0.5 basic minutes, with personal and fatigue 15% and machine delay 5%. Personal and fatigue, as a decimal = ((15) ÷ (100)) = 0.15. Machine delay, as a decimal = ((5) ÷ (100)) = 0.05. Allowance factor = ((1) + (0.15) + (0.05)) = 1.2. Allowed minutes = ((0.5) × (1.2)) = 0.6.",
+        "exampleManual": "Example: a manual step of 0.2 basic minutes, with personal and fatigue 15%. Personal and fatigue, as a decimal = ((15) ÷ (100)) = 0.15. Allowance factor = ((1) + (0.15)) = 1.15. Allowed minutes = ((0.2) × (1.15)) = 0.23."
       }
     }
   }

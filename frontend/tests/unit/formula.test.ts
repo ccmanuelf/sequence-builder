@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { add, asText, divide, formula, larger, multiply, quantity, roundUp, showNumber, subtract } from '@/lib/formula'
+import { add, asText, divide, evaluate, formula, givenFormula, larger, multiply, quantity, roundUp, showNumber, single, subtract } from '@/lib/formula'
 
 // Rule 16: every group in parentheses, the redundant ones too, and every result worked out from the numbers shown.
 describe('a named formula', () => {
@@ -52,5 +52,17 @@ describe('a named formula', () => {
     expect(showNumber(1540.8, 4)).toBe('1540.8')
     expect(showNumber(5, 2)).toBe('5')
     expect(showNumber(Number.POSITIVE_INFINITY)).toBe('—')
+  })
+
+  it('shows a result given by a calculation made elsewhere exactly as given, every digit kept, without working it out', () => {
+    const basic = { label: 'Basic minutes', value: 0.5, text: '0.5' }
+    const factor = { label: 'Allowance factor', value: 1.2, text: '1.20' }
+    const f = givenFormula('Allowed minutes', multiply(basic, factor), { label: 'x', value: 0.6, text: '0.600' }, 'min')
+    expect(asText(f.formula)).toBe('Allowed minutes = ((Basic minutes) × (Allowance factor))')
+    expect(asText(f.values)).toBe('= ((0.5) × (1.20)) = 0.600')
+    expect(f.result).toEqual({ label: 'Allowed minutes', value: 0.6, text: '0.600' })
+    // What the shown numbers give, for a test to compare with the result given.
+    expect(evaluate(multiply(basic, factor))).toBeCloseTo(0.6, 12)
+    expect(asText(givenFormula('Total', single(basic), basic).formula)).toBe('Total = (Basic minutes)')
   })
 })

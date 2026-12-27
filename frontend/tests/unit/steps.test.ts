@@ -1,6 +1,6 @@
 import type { Operation, SequenceFile } from '@/lib/api'
 import { describe, expect, it } from 'vitest'
-import { addStep, ambiguousSteps, buildContent, isAmbiguous, minutesCell, moveStep, nextOpId, nextStep, plainNumber, readMinutes, readPredecessors, removeStep, setField, showMinutes, toRows, usedIds } from '@/lib/steps'
+import { addStep, allowanceText, ambiguousSteps, buildContent, isAmbiguous, minutesCell, moveStep, nextOpId, nextStep, plainNumber, readMinutes, readPredecessors, removeStep, setField, showExact, showMinutes, toRows, usedIds } from '@/lib/steps'
 
 function op(op_id: string, step: number, extra: Partial<Operation> = {}): Operation {
   return {
@@ -22,7 +22,7 @@ function opened(operations: Operation[]): SequenceFile {
   return {
     created_at: '2027-01-05T10:00:00Z',
     sequence: { key: 'tee', product_name: 'Tee', category: 'Apparel', language: 'en', version: 3, based_on_version: 2, status: 'released', note: 'Old note' },
-    settings: { settings_version: 1, pace_level: 'MTM100' },
+    settings: { settings_version: 1, pace_level: 'MTM100', personal_fatigue_percent: 15, machine_delay_percent: 5 },
     phases: [{ key: 'assembly', name: 'Assembly' }],
     operations,
   }
@@ -33,7 +33,7 @@ const names = (key: string) => `name of ${key}`
 describe('new steps take the next free id and number, by the format examples\' tens', () => {
   it('after S10 and S20 comes S30, step 30', () => {
     const rows = toRows([op('S10', 10), op('S20', 20)])
-    expect(addStep(rows, usedIds([op('S10', 10), op('S20', 20)])).at(-1)).toEqual({ op_id: 'S30', step: 30, operation: '', phase: '', kind: '', predecessors: '', basic: '' })
+    expect(addStep(rows, usedIds([op('S10', 10), op('S20', 20)])).at(-1)).toEqual({ op_id: 'S30', step: 30, operation: '', phase: '', kind: '', predecessors: '', basic: '', machineRun: '', timeBasis: 'per_piece' })
   })
 
   it('an id a step of the version opened had is not given to a new step after it is removed', () => {
@@ -230,5 +230,41 @@ describe('the content saved as the next version', () => {
     const source = opened([op('S10', 10), op('S20', 20, { predecessors: ['S10'] })])
     const rows = removeStep(toRows(source.operations), 'S10')
     expect(buildContent(source, rows, 'x', names).operations).toEqual([op('S20', 20, { predecessors: ['S10'] })])
+  })
+})
+
+describe('machine run time, time basis and the allowances', () => {
+  it('a step\'s machine run time and time basis go to the grid as text and come back as they were', () => {
+    const source = opened([op('S10', 10, { machine_run_min: 1e-7, time_basis: 'per_bundle' }), op('S20', 20)])
+    const rows = toRows(source.operations)
+    expect(rows.map(row => [row.machineRun, row.timeBasis])).toEqual([['0.0000001', 'per_bundle'], ['', 'per_piece']])
+    expect(buildContent(source, rows, 'x', names).operations).toEqual(source.operations)
+  })
+
+  it('a cleared machine run time leaves the field out; text that is not a number goes to the reader as typed', () => {
+    const source = opened([op('S10', 10, { machine_run_min: 0.5 })])
+    const cleared = buildContent(source, setField(toRows(source.operations), 'S10', 'machineRun', ''), 'x', names)
+    expect('machine_run_min' in cleared.operations[0]!).toBe(false)
+    const typed = buildContent(source, setField(toRows(source.operations), 'S10', 'machineRun', 'abc'), 'x', names)
+    expect(typed.operations[0]!.machine_run_min).toBe('abc')
+  })
+
+  it('the allowances are read as typed, a comma or a point, and a blank goes to the reader as blank', () => {
+    const source = opened([op('S10', 10)])
+    const rows = toRows(source.operations)
+    expect(allowanceText(source.settings)).toEqual({ personalFatigue: '15', machineDelay: '5' })
+    expect(buildContent(source, rows, 'x', names, { personalFatigue: '12,5', machineDelay: '' }).settings)
+      .toEqual({ ...source.settings, personal_fatigue_percent: 12.5, machine_delay_percent: '' })
+  })
+
+  it('an ambiguous comma in machine run minutes is flagged, naming the step', () => {
+    const rows = setField(toRows([op('S10', 10)]), 'S10', 'machineRun', '1,000')
+    expect(ambiguousSteps(rows)).toEqual([{ op_id: 'S10', raw: '1,000' }])
+  })
+
+  it('an exact figure keeps every digit and takes the language\'s decimal mark', () => {
+    expect(showExact('0.600', 'en')).toBe('0.600')
+    expect(showExact('0.600', 'es')).toBe('0,600')
+    expect(showExact('30000', 'es')).toBe('30000')
   })
 })

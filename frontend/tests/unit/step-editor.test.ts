@@ -255,4 +255,49 @@ describe('the step editor, with the real grid', () => {
     expect(operations.map((op: { basic_time_min: number }) => op.basic_time_min)).toEqual([0.5, 1.125, 1.25])
     expect(operations[1]).toEqual(three.operations[1])
   })
+
+  it('sends the allowances typed, and a step\'s machine run time and time basis, as the next version', async () => {
+    const withSettings: SequenceFile = { ...three, settings: { settings_version: 1, pace_level: 'MTM100', allowance_form: 'add-on', personal_fatigue_percent: 15, machine_delay_percent: 5 } }
+    const editor = await mountEditor(withSettings)
+    mounted = editor
+    const { host } = editor
+    const fields = [...host.querySelectorAll<HTMLInputElement>('[data-testid="allowance-fields"] input')]
+    expect(fields.map(input => input.value)).toEqual(['15', '5'])
+    fields[0]!.value = '12,5'
+    fields[0]!.dispatchEvent(new Event('input'))
+    fields[1]!.value = '0'
+    fields[1]!.dispatchEvent(new Event('input'))
+    await type(host, 'S10', 'machineRun', '0,25')
+    expect(cell(host, 'S10', 'machineRun').textContent).toBe('0.25')
+    await pick(host, 'S20', 'timeBasis', 'per_bundle')
+    expect(cell(host, 'S20', 'timeBasis').textContent).toBe('Per bundle')
+    const sent = saved()
+    vi.stubGlobal('fetch', sent)
+    await submit(host, 'Allowances and machine time')
+    expect(sent).toHaveBeenCalledTimes(1)
+    const content = JSON.parse(String(sent.mock.calls[0]![1].body)).content
+    expect(content.settings).toEqual({ ...withSettings.settings, personal_fatigue_percent: 12.5, machine_delay_percent: 0 })
+    expect(content.operations[0]).toEqual({ ...three.operations[0], machine_run_min: 0.25 })
+    expect(content.operations[1]).toEqual({ ...three.operations[1], time_basis: 'per_bundle' })
+    // Allowed minutes are never sent: the format has no field for them, and the backend works them out.
+    expect(JSON.stringify(content)).not.toContain('allowed')
+  })
+
+  it('refuses an ambiguous comma in an allowance or a machine run time, naming it, and sends nothing', async () => {
+    const editor = await mountEditor(three)
+    mounted = editor
+    const { host } = editor
+    const field = host.querySelector<HTMLInputElement>('[data-testid="allowance-fields"] input')!
+    field.value = '1,000'
+    field.dispatchEvent(new Event('input'))
+    await type(host, 'S20', 'machineRun', '2,500')
+    const sent = saved()
+    vi.stubGlobal('fetch', sent)
+    await submit(host, 'Ambiguous')
+    expect(sent).not.toHaveBeenCalled()
+    expect([...host.querySelectorAll('[data-testid="editor-errors"] li')].map(li => li.textContent)).toEqual([
+      'Personal and fatigue, %: "1,000" could be thousands or a decimal. Type it with a point for a decimal, or with no comma for thousands.',
+      'S20: "2,500" could be thousands or a decimal. Type it with a point for a decimal, or with no comma for thousands.',
+    ])
+  })
 })

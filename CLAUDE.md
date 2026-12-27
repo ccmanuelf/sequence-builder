@@ -393,7 +393,8 @@ Its publication check (*Publication check*, above, run by the reviewer agent) al
 
 From `SPEC.md` › *Stack and deployment*: Vue 3 + Vite, shadcn-vue, AG Grid Community and ECharts in `frontend/`;
 FastAPI and SQLite in `backend/`; the sequence file format and its reader in `format/` and
-`backend/app/sequence_file.py`. The web interface follows the visual standard and the calculator look it was made from
+`backend/app/sequence_file.py`; the allowance rule in `backend/app/allowances.py`, which ALB-SAM keeps as a checked
+copy. The web interface follows the visual standard and the calculator look it was made from
 (the web starter: `frontend/src/design-system/`, `frontend/src/components/`). Ports: backend 8720, page 5720
 (`frontend/ports.js`, `.env.example`). English and Spanish on screen. MIT licence. Delivery rung 1 for a local install,
 2 for the public demo.
@@ -420,8 +421,9 @@ cd ../backend && .venv/bin/python -m pytest
 cd ../frontend && npm run typecheck && npm test && npm run test:e2e
 ```
 
-`npm run test:e2e` builds the page and starts the real backend; stop your own backend first. The format files'
-checksums: `scripts/format-checksums.sh` (ALB-SAM keeps an exact copy that its tests check).
+`npm run test:e2e` builds the page and starts the real backend; stop your own backend first. The checksums of the
+format files and `backend/app/allowances.py`: `scripts/format-checksums.sh` (ALB-SAM keeps an exact copy of them all,
+`allowances.py` included, that its tests check).
 
 CI: `.github/workflows/checks.yml` runs the same steps, with pip in place of uv, and the step below; the branch rule on `main` requires
 the check it reports. Changing the workflow changes CI: ask the owner first.
@@ -447,4 +449,7 @@ task-list form GitHub draws as a box (`-`, `*`, `+` or numbered, indented or quo
 
 One entry per guardian: what goes wrong, why, the correct pattern, and the guardian's name.
 
-None yet.
+- **Compounded allowances.** Allowed minutes written as basic × 1.15 × 1.05, or as basic ÷ 0.85 (basic ÷ (1 −
+  allowance)), give other figures than the owner's add-on rule (SPEC AC4, AC9). Both forms look reasonable and are
+  easy to write. Add the allowances to 1, in `backend/app/allowances.py`, the one place allowed minutes are worked
+  out. Guardian: `backend/tests/guardians/test_allowances_are_added_never_compounded.py`.
