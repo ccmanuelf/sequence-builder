@@ -1,8 +1,9 @@
+# This machine's settings stay out of git; .env.example shows the names. See the README's *Install, run and test* section.
+.env
+.env.*
+!.env.example
 __pycache__/
 *.pyc
 .venv/
 backend/.venv/
 .pytest_cache/
-.env
-.env.*
-!.env.example
