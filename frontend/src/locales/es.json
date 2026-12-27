@@ -130,6 +130,47 @@
     "ambiguous": "{step}: \"{raw}\" puede ser miles o un decimal. Escríbalo con punto si es decimal, o sin coma si son miles.",
     "cancel": "Cancelar"
   },
+  "allowances": {
+    "heading": "Tolerancias",
+    "help": "Se suman a los minutos básicos: personal y fatiga en cada paso, demora de máquina solo en pasos de máquina. Se guardan con los pasos, como la siguiente versión.",
+    "personalFatigue": "Personal y fatiga, %",
+    "machineDelay": "Demora de máquina, %",
+    "shown": "Tolerancias, sumadas: personal y fatiga {pf} % en cada paso; demora de máquina {md} % en pasos de máquina.",
+    "timeBasis": "Base de tiempo",
+    "basisWord": {
+      "per_piece": "Por pieza",
+      "per_bundle": "Por bulto"
+    },
+    "machineRun": "Minutos de máquina en marcha",
+    "allowed": "Minutos permitidos",
+    "what": "Cifra",
+    "totalPerPiece": "Total por pieza",
+    "bundleStep": "{id}, por bulto (fuera del total)"
+  },
+  "math": {
+    "lead": "Cada fórmula y luego los números de esta versión en ella, para que pueda revisarla con una calculadora. Los nombres entre paréntesis son datos o resultados anteriores; resuelva primero los paréntesis más internos.",
+    "basic": "Minutos básicos",
+    "personalFatiguePercent": "Personal y fatiga, %",
+    "personalFatigueDecimal": "Personal y fatiga, en decimal",
+    "machineDelayPercent": "Demora de máquina, %",
+    "machineDelayDecimal": "Demora de máquina, en decimal",
+    "factor": "Factor de tolerancia",
+    "allowed": "Minutos permitidos",
+    "basicOf": "Minutos básicos, {id}",
+    "allowedOf": "Minutos permitidos, {id}",
+    "basicTotal": "Minutos básicos, total por pieza",
+    "allowedTotal": "Minutos permitidos, total por pieza",
+    "perPiece": "min por pieza",
+    "perBundle": "min por bulto",
+    "allowancesTitle": "Tolerancias",
+    "allowancesResult": "{pf} % y {md} %",
+    "noMachineDelay": "La demora de máquina se suma solo en pasos de máquina, así que no está en el factor de este paso.",
+    "machineRun": "Tiempo de máquina en marcha: {n} min. Se muestra junto a los minutos básicos y no forma parte de los minutos permitidos.",
+    "bundleApart": "Los minutos de este paso son por bulto, así que no se suman al total por pieza.",
+    "totalTitle": "Total por pieza",
+    "bundlesNotInTotal": "Fuera de este total, porque sus minutos son por bulto: {ids}.",
+    "noPerPieceStep": "Esta versión no tiene pasos por pieza, así que no tiene total por pieza."
+  },
   "phase": {
     "domain": {
       "sewing": "Costura",
@@ -216,6 +257,15 @@
         "p1": "\"Descargar versión N\" guarda la versión mostrada como su archivo de secuencia: un archivo JSON, exactamente como se guardó, con la clave del producto y el número de versión en su nombre.",
         "p2": "Cada versión guardada pasó la revisión del archivo, así que el archivo se lee en cualquier aplicación que lea el formato de secuencia (versión 1), como ALB-SAM, la aplicación de balanceo de líneas. Contiene los pasos con sus minutos básicos y la configuración que cada lector necesita.",
         "p3": "Descargar no cambia nada: la versión se queda como está, y puede descargarla otra vez cuando quiera."
+      },
+      "allowances": {
+        "title": "Tolerancias y la vista del cálculo",
+        "p1": "Cada versión guarda dos tolerancias, que se suman a los minutos básicos: personal y fatiga en cada paso (15 % al empezar) y demora de máquina en pasos de máquina (5 % al empezar). En modo individual usted es Admin y puede cambiarlas en \"Editar pasos\"; el cambio se guarda como la siguiente versión.",
+        "p2": "Minutos permitidos = minutos básicos × (1 + personal y fatiga + demora de máquina, donde aplica), cada porcentaje en decimal. Los minutos básicos y los permitidos siguen siendo dos valores: el archivo guarda los minutos básicos y las tolerancias, y los minutos permitidos se calculan cada vez, sin redondear.",
+        "p3": "El tiempo de máquina en marcha (el tiempo de la máquina sin atención) se muestra junto a los minutos básicos; aún no hay una regla para él, así que no cambia los minutos permitidos. Un paso cuya base de tiempo es por bulto queda fuera del total por pieza; ALB-SAM reparte sus minutos entre las piezas de un bulto.",
+        "p4": "\"Ver el cálculo\" muestra cada fórmula, con cada grupo entre paréntesis, y luego sus números.",
+        "exampleMachine": "Ejemplo: un paso de máquina de 0,5 minutos básicos, con personal y fatiga de 15 % y demora de máquina de 5 %. Personal y fatiga, en decimal = ((15) ÷ (100)) = 0,15. Demora de máquina, en decimal = ((5) ÷ (100)) = 0,05. Factor de tolerancia = ((1) + (0,15) + (0,05)) = 1,2. Minutos permitidos = ((0,5) × (1,2)) = 0,6.",
+        "exampleManual": "Ejemplo: un paso manual de 0,2 minutos básicos, con personal y fatiga de 15 %. Personal y fatiga, en decimal = ((15) ÷ (100)) = 0,15. Factor de tolerancia = ((1) + (0,15)) = 1,15. Minutos permitidos = ((0,2) × (1,15)) = 0,23."
       }
     }
   }

@@ -11,6 +11,9 @@ export interface Quantity {
   value: number
   /** Decimals it is shown with. Leave out for a number shown as it is. */
   decimals?: number
+  /** The number exactly as given by a calculation made elsewhere (the backend's exact decimals), shown in place of
+   *  the value, every digit kept. */
+  text?: string
 }
 
 export type Operator = '+' | '−' | '×' | '÷'
@@ -75,7 +78,8 @@ export function showNumber(value: number, decimals?: number): string {
   return String(shown(value, decimals))
 }
 
-function evaluate(term: Term): number {
+/** What a formula's terms give, worked out here from the numbers as shown. */
+export function evaluate(term: Term): number {
   if (term.kind === 'quantity')
     return shown(term.quantity.value, term.quantity.decimals)
   const values = term.terms.map(evaluate)
@@ -97,7 +101,7 @@ function render(term: Term, words: FormulaWords, withNumbers: boolean): Part[] {
     const q = term.quantity
     return [
       { type: 'text', text: '(' },
-      withNumbers ? { type: 'number', text: showNumber(q.value, q.decimals) } : { type: 'name', text: q.label },
+      withNumbers ? { type: 'number', text: q.text ?? showNumber(q.value, q.decimals) } : { type: 'name', text: q.label },
       { type: 'text', text: ')' },
     ]
   }
@@ -139,6 +143,30 @@ export function formula(name: string, term: Term, decimals?: number, unit?: stri
       { type: 'number', text: showNumber(value, decimals) },
     ]),
   }
+}
+
+/**
+ * A named formula whose result was worked out elsewhere, in one place (the backend's exact arithmetic), shown as
+ * given: nothing is worked out here, so the figure on screen has one calculation. Its numbers come in as quantities
+ * with their exact text, and evaluate() lets a test check that they give the result shown.
+ */
+export function givenFormula(name: string, term: Term, result: Quantity, unit?: string, words: FormulaWords = englishWords): Formula {
+  return {
+    result: { ...result, label: name },
+    unit,
+    formula: merge([{ type: 'name', text: name }, { type: 'text', text: ' = ' }, ...render(term, words, false)]),
+    values: merge([
+      { type: 'text', text: '= ' },
+      ...render(term, words, true),
+      { type: 'text', text: ' = ' },
+      { type: 'number', text: result.text ?? showNumber(result.value, result.decimals) },
+    ]),
+  }
+}
+
+/** A single quantity as a term, for a formula that names one earlier result. */
+export function single(q: Quantity): Term {
+  return { kind: 'quantity', quantity: q }
 }
 
 /** The formula as plain text, for tests and copying. */

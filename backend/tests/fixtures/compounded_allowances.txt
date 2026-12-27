@@ -1,0 +1,7 @@
+# The compounded allowance forms the guardian must flag (SPEC AC9). Every line below is wrong on purpose.
+allowed = basic * 1.15 * 1.05
+allowed = basic / 0.85
+allowed = basic * (1 + pf) * (1 + md)
+allowed = basic / (1 - pf - md)
+Allowed minutes = ((0.5) × (1.15) × (1.05))
+Allowed minutes = ((0.5) ÷ ((0.85)))

@@ -8,7 +8,8 @@ from fastapi import Body, FastAPI, HTTPException
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from app.sequence_file import SequenceFileError
+from app.allowances import minutes
+from app.sequence_file import SequenceFileError, read_sequence
 from app.storage import Conflict, NotFound, Storage
 
 FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
@@ -18,7 +19,11 @@ DEFAULT_DB = Path(__file__).resolve().parents[1] / "data" / "sequence-builder.db
 
 def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None) -> FastAPI:
     # No /docs, /redoc or /openapi.json: nothing in the page calls them (no orphans).
-    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+    # Telemetry off, every part of it, whatever the environment says (FASTAPI_OTEL_AUTO_CONFIGURE included): nothing the
+    # app sees may leave the machine (SPEC › Where data goes).
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None,
+                  telemetry={"tracing": False, "metrics": False, "logs": False, "operation_spans": False,
+                             "auto_configure": False})
     storage = Storage(db_path or Path(os.environ.get("SEQUENCE_BUILDER_DB") or DEFAULT_DB))
 
     @app.exception_handler(SequenceFileError)
@@ -80,6 +85,15 @@ def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None)
         # The same stored text, as a download. The key matched a stored file, so it holds only a-z, 0-9 and "-".
         return Response(content=text, media_type="application/json",
                         headers={"content-disposition": f'attachment; filename="{key}-v{version}.json"'})
+
+    @app.get("/api/products/{key}/versions/{version}/minutes")
+    def version_minutes(key: str, version: int) -> dict[str, Any]:
+        try:
+            text = storage.version_file(key, version)
+        except NotFound as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        # Allowed minutes are worked out here, from the stored basic minutes and settings, never stored (SPEC AC4).
+        return minutes(read_sequence(text))
 
     # Mounted last, so it can't shadow a route. A missing folder stops the server at startup: build the frontend first.
     app.mount("/", StaticFiles(directory=frontend_dist, html=True), name="frontend")

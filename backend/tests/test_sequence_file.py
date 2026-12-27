@@ -155,7 +155,7 @@ def test_format_files_match_their_checksums():
     for line in (FORMAT_DIR / "CHECKSUMS.sha256").read_text(encoding="utf-8").splitlines():
         digest, name = line.split(maxsplit=1)
         listed[name] = digest
-    on_disk = {"backend/app/sequence_file.py", "format/sequence-v1.schema.json"}
+    on_disk = {"backend/app/sequence_file.py", "backend/app/allowances.py", "format/sequence-v1.schema.json"}
     on_disk |= {str(p.relative_to(REPO)) for p in (FORMAT_DIR / "examples").rglob("*.json")}
     assert sorted(listed) == sorted(on_disk), "run scripts/format-checksums.sh"
     for name, digest in listed.items():

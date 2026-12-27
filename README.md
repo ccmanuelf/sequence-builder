@@ -7,8 +7,13 @@ steps of the version shown are added, changed, reordered and removed in a grid (
 predecessors and basic minutes), then saved as the next version. A saved version is never edited: a change saves the
 next number, based on the version it came from. The format's reader checks every save and names the step it refuses.
 Any version downloads as its sequence file, exactly as it was stored. The Guide button in the app bar opens the User
-Guide: one short section per feature, in English and Spanish. Allowances and the math view come next. What
-the app will do, and how it is checked, is in [`SPEC.md`](SPEC.md).
+Guide: one short section per feature, in English and Spanish. Each version also holds its two allowances, added on
+(personal and fatigue, 15% to start, on every step; machine delay, 5% to start, on machine steps), changed in the
+step editor and saved as the next version; the backend works out each step's allowed minutes from the stored basic
+minutes and allowances, in `backend/app/allowances.py`, and the page shows them with the math view, every formula
+bracketed. A step can also carry machine run minutes and a time basis, per piece or per bundle; a step whose time basis
+is per bundle stays out of the total per piece. Time systems and the starter library come next. What the app will do,
+and how it is checked, is in [`SPEC.md`](SPEC.md).
 
 ## The sequence file
 
@@ -63,10 +68,11 @@ are set in `.env.example`: copy it to `.env` at the repository's root to change 
 
 ## Changing the format
 
-This repository owns the format. After changing the schema, an example or `sequence_file.py`, run
-`scripts/format-checksums.sh` and commit `format/CHECKSUMS.sha256` with the change. A new invalid example also
-needs its expected message in `backend/tests/test_sequence_file.py`. ALB-SAM keeps an exact copy of the
-checksummed files, and its tests compare its copy with this repository's checksum list.
+This repository owns the format and the allowance rule. After changing the schema, an example, `sequence_file.py`
+or `allowances.py` (allowed minutes per step, which ALB-SAM uses too), run `scripts/format-checksums.sh` and commit
+`format/CHECKSUMS.sha256` with the change. A new invalid example also needs its expected message in
+`backend/tests/test_sequence_file.py`. ALB-SAM keeps an exact copy of the checksummed files, `allowances.py`
+included, and its tests compare its copy with this repository's checksum list.
 
 ## Licence
 
@@ -82,8 +88,14 @@ construye por piezas: ya están el formato del archivo de secuencia que comparte
 versión mostrada se agregan, cambian, reordenan y quitan en una tabla (operación, fase, tipo de paso, predecesores y
 minutos básicos) y se guardan como la siguiente versión. El lector del formato revisa cada guardado y nombra el paso
 que rechaza. Cualquier versión se descarga como su archivo de secuencia, tal como se guardó. El botón Guía de la barra
-de la aplicación abre la guía de uso: una sección breve por función, en inglés y en español. Las tolerancias y la
-vista del cálculo llegan después. Qué hará y cómo se revisa está en [`SPEC.md`](SPEC.md) (en inglés).
+de la aplicación abre la guía de uso: una sección breve por función, en inglés y en español. Cada versión guarda
+además sus dos tolerancias, que se suman (personal y fatiga, 15 % al empezar, en cada paso; demora de máquina, 5 % al
+empezar, en pasos de máquina); se cambian en el editor de pasos y se guardan como la siguiente versión. El backend
+calcula los minutos permitidos de cada paso a partir de los minutos básicos y las tolerancias guardados, en
+`backend/app/allowances.py`, y la página los muestra con la vista del cálculo, cada fórmula entre paréntesis. Un paso
+también puede llevar minutos de máquina en marcha y una base de tiempo, por pieza o por bulto; un paso cuya base de
+tiempo es por bulto queda fuera del total por pieza. Los sistemas de tiempos y la biblioteca inicial llegan después.
+Qué hará y cómo se revisa está en [`SPEC.md`](SPEC.md) (en inglés).
 
 - `format/sequence-v1.schema.json`: el formato, como JSON Schema.
 - `format/examples/`: ejemplos completos y archivos que un lector debe rechazar; sus valores son inventados.

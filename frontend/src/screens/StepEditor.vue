@@ -10,13 +10,15 @@ import DataGrid from '@/components/shared/DataGrid.vue'
 import Field from '@/components/shared/Field.vue'
 import { Input } from '@/components/ui/input'
 import { editableColumn, numberColumn } from '@/design-system/grid-theme.js'
-import { api, ApiError, KINDS, PHASE_LISTS } from '@/lib/api'
+import { api, ApiError, KINDS, PHASE_LISTS, TIME_BASES } from '@/lib/api'
 import { SelectEditor } from '@/lib/selectEditor'
-import { addStep, ambiguousSteps, buildContent, minutesCell, moveStep, removeStep, setField, toRows, usedIds } from '@/lib/steps'
+import { addStep, allowanceText, ambiguousSteps, buildContent, isAmbiguous, minutesCell, moveStep, removeStep, setField, toRows, usedIds } from '@/lib/steps'
 
 // The steps of the version opened, in the starter's grid: add, change, reorder and remove them, then save the whole
 // sequence as the next version, based on the version opened. The version opened is never changed (SPEC AC1). The
 // backend's reader checks what is saved, and a refusal is shown here in its words, which name the step (SPEC S8).
+// The version's two allowances are changed here too, and saved with the steps as the next version: in solo mode the
+// one user is Admin, who may change them.
 const props = defineProps<{ productKey: string, opened: SequenceFile, next: number }>()
 const emit = defineEmits<{ saved: [version: number], cancel: [] }>()
 
@@ -27,6 +29,7 @@ const rows = ref<StepRow[]>(toRows(props.opened.operations))
 const used = usedIds(props.opened.operations)
 const selected = ref<string | null>(null)
 const note = ref('')
+const allowances = ref(allowanceText(props.opened.settings))
 const saving = ref(false)
 // A refusal: the heading says who refused (this page or the backend's file check), then each message.
 const errors = ref<{ heading: string, messages: string[] } | null>(null)
@@ -55,10 +58,13 @@ const kindWord = (kind: unknown) => (typeof kind === 'string' && kind !== '' ? t
 const selectKeys = ['ArrowUp', 'ArrowDown', 'Home', 'End', ' ']
 const keepSelectKeys = (params: { editing: boolean, event: KeyboardEvent }) => params.editing && selectKeys.includes(params.event.key)
 
-function selectColumn(field: 'phase' | 'kind', params: SelectEditorParams, format: (value: unknown) => string): ColDef {
+const basisWord = (basis: unknown) => (typeof basis === 'string' && basis !== '' ? t(`allowances.basisWord.${basis}`) : '')
+const headers = { phase: 'editor.phase', kind: 'products.kind', timeBasis: 'allowances.timeBasis' } as const
+
+function selectColumn(field: 'phase' | 'kind' | 'timeBasis', params: SelectEditorParams, format: (value: unknown) => string): ColDef {
   return {
     field,
-    headerName: t(field === 'phase' ? 'editor.phase' : 'products.kind'),
+    headerName: t(headers[field]),
     sortable: false,
     ...editableColumn,
     cellEditor: SelectEditor,
@@ -83,9 +89,20 @@ const columns = computed<ColDef[]>(() => [
     label: () => t('products.kind'),
   }, kindWord),
   { field: 'predecessors', headerName: t('editor.predecessors'), sortable: false, ...editableColumn },
-  {
-    field: 'basic',
-    headerName: t('products.basicMinutes'),
+  selectColumn('timeBasis', {
+    groups: () => [{ options: TIME_BASES.map(basis => ({ value: basis, label: basisWord(basis) })) }],
+    placeholder: () => t('allowances.timeBasis'),
+    label: () => t('allowances.timeBasis'),
+  }, basisWord),
+  minutesColumn('basic', 'products.basicMinutes'),
+  // Unattended machine time, beside basic minutes. Blank means the step has none.
+  minutesColumn('machineRun', 'allowances.machineRun'),
+])
+
+function minutesColumn(field: 'basic' | 'machineRun', header: string): ColDef {
+  return {
+    field,
+    headerName: t(header),
     sortable: false,
     type: 'rightAligned',
     ...editableColumn,
@@ -93,8 +110,8 @@ const columns = computed<ColDef[]>(() => [
     // keeps the cell's value when the text is left as the editor opened it, so a shown "1,125" is not retyped.
     valueFormatter: p => minutesCell(String(p.value ?? ''), locale.value),
     cellEditorParams: { useFormatter: true },
-  },
-])
+  }
+}
 
 function edit(change: { id: string | number, field: string, value: unknown }) {
   rows.value = setField(rows.value, String(change.id), change.field, change.value)
@@ -123,7 +140,12 @@ async function save() {
   if (saving.value || note.value.trim() === '')
     return
   // A comma that could be thousands or a decimal is refused here, before anything is sent.
-  const ambiguous = ambiguousSteps(rows.value)
+  const ambiguous = [
+    ...([['personalFatigue', 'allowances.personalFatigue'], ['machineDelay', 'allowances.machineDelay']] as const)
+      .filter(([field]) => isAmbiguous(allowances.value[field]))
+      .map(([field, label]) => ({ op_id: t(label), raw: allowances.value[field].trim() })),
+    ...ambiguousSteps(rows.value),
+  ]
   if (ambiguous.length) {
     errors.value = {
       heading: t('editor.notSent', { n: props.next }),
@@ -134,7 +156,7 @@ async function save() {
   saving.value = true
   errors.value = null
   try {
-    const saved = await api.saveVersion(props.productKey, buildContent(props.opened, rows.value, note.value, phaseName),
+    const saved = await api.saveVersion(props.productKey, buildContent(props.opened, rows.value, note.value, phaseName, allowances.value),
       props.opened.sequence.version)
     emit('saved', saved.sequence.version)
   }
@@ -172,6 +194,19 @@ async function save() {
     <div class="min-w-0" data-testid="step-grid">
       <DataGrid :rows="rows" :columns="columns" row-id="op_id" :selected-id="selected" @select="id => selected = id === null ? null : String(id)" @cell-edit="edit" />
     </div>
+
+    <fieldset class="flex max-w-2xl flex-col gap-3" data-testid="allowance-fields">
+      <legend class="mb-1 text-heading-compact">{{ t('allowances.heading') }}</legend>
+      <p class="text-subtle-foreground">{{ t('allowances.help') }}</p>
+      <div class="grid gap-4 sm:grid-cols-2">
+        <Field v-slot="{ id }" :label="t('allowances.personalFatigue')">
+          <Input :id="id" v-model="allowances.personalFatigue" inputmode="decimal" autocomplete="off" />
+        </Field>
+        <Field v-slot="{ id }" :label="t('allowances.machineDelay')">
+          <Input :id="id" v-model="allowances.machineDelay" inputmode="decimal" autocomplete="off" />
+        </Field>
+      </div>
+    </fieldset>
 
     <div role="alert" data-testid="editor-errors">
       <template v-if="errors">

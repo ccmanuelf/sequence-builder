@@ -7,8 +7,8 @@
 
 import type { Operation, SequenceContent, SequenceFile } from '@/lib/api'
 
-// One step as the grid edits it. Predecessors and basic minutes are kept as text: the stored values written out
-// (toRows), then as the user typed them.
+// One step as the grid edits it. Predecessors, basic minutes and machine run minutes are kept as text: the stored
+// values written out (toRows), then as the user typed them. A blank machine run time means the step has none.
 export interface StepRow {
   op_id: string
   step: number
@@ -17,6 +17,8 @@ export interface StepRow {
   kind: string
   predecessors: string
   basic: string
+  machineRun: string
+  timeBasis: string
 }
 
 export function toRows(operations: Operation[]): StepRow[] {
@@ -28,6 +30,8 @@ export function toRows(operations: Operation[]): StepRow[] {
     kind: op.kind,
     predecessors: op.predecessors.join(', '),
     basic: plainNumber(op.basic_time_min),
+    machineRun: typeof op.machine_run_min === 'number' ? plainNumber(op.machine_run_min) : '',
+    timeBasis: op.time_basis,
   }))
 }
 
@@ -56,6 +60,12 @@ function decimalMark(locale: string): string {
 // Minutes as shown in the language on screen: the plain number with that language's decimal mark, no grouping.
 export function showMinutes(value: number, locale: string): string {
   return plainNumber(value).replace('.', decimalMark(locale))
+}
+
+// An exact figure from the backend, given as decimal text ("0.6"), shown in the language on screen with every digit
+// it has: only the decimal mark changes.
+export function showExact(text: string, locale: string): string {
+  return text.replace('.', decimalMark(locale))
 }
 
 // A step's minutes cell as shown: text that reads as a number is shown in the language on screen; anything else
@@ -89,9 +99,10 @@ export function readMinutes(text: string): number | string {
   return /^-?(?:\d+(?:\.\d*)?|\.\d+)$/.test(number) ? Number(number) : trimmed
 }
 
-// The steps whose minutes have an ambiguous comma, in the order shown, with the text typed.
+// The steps whose basic or machine run minutes have an ambiguous comma, in the order shown, with the text typed.
 export function ambiguousSteps(rows: StepRow[]): { op_id: string, raw: string }[] {
-  return rows.filter(row => isAmbiguous(row.basic)).map(row => ({ op_id: row.op_id, raw: row.basic.trim() }))
+  return rows.flatMap(row => [row.basic, row.machineRun].filter(isAmbiguous)
+    .map(text => ({ op_id: row.op_id, raw: text.trim() })))
 }
 
 const numbered = /^S(\d+)$/
@@ -117,7 +128,8 @@ export function nextStep(rows: StepRow[]): number {
 }
 
 // A new step at the end, with the next id (nextOpId), which is added to `used`. Nothing is picked for the user: phase,
-// kind, operation and minutes start blank.
+// kind, operation and minutes start blank. Its time basis is per piece, as every new step's was before the column
+// existed.
 export function addStep(rows: StepRow[], used: Set<string>): StepRow[] {
   const opId = nextOpId(used)
   used.add(opId)
@@ -129,6 +141,8 @@ export function addStep(rows: StepRow[], used: Set<string>): StepRow[] {
     kind: '',
     predecessors: '',
     basic: '',
+    machineRun: '',
+    timeBasis: 'per_piece',
   }]
 }
 
@@ -155,7 +169,7 @@ export function removeStep(rows: StepRow[], opId: string): StepRow[] {
 }
 
 export function setField(rows: StepRow[], opId: string, field: string, value: unknown): StepRow[] {
-  if (!['operation', 'phase', 'kind', 'predecessors', 'basic'].includes(field))
+  if (!['operation', 'phase', 'kind', 'predecessors', 'basic', 'machineRun', 'timeBasis'].includes(field))
     return rows
   return rows.map(row => row.op_id === opId ? { ...row, [field]: value == null ? '' : String(value) } : row)
 }
@@ -175,6 +189,10 @@ function operationFrom(row: StepRow, before: Operation | undefined): Operation {
     base.method = 'typed'
     base.source = 'entered'
   }
+  // A blank machine run time leaves the field out; anything else typed goes to the reader, which refuses text.
+  delete base.machine_run_min
+  if (row.machineRun.trim() !== '')
+    base.machine_run_min = readMinutes(row.machineRun)
   return {
     ...base,
     op_id: row.op_id,
@@ -185,13 +203,24 @@ function operationFrom(row: StepRow, before: Operation | undefined): Operation {
     predecessors: readPredecessors(row.predecessors),
     // The reader takes only a number here; any other text it refuses, naming the step.
     basic_time_min: basic as number,
+    time_basis: row.timeBasis as Operation['time_basis'],
   } as Operation
 }
 
+// The two allowances as typed, in percent. Like minutes, they go to the reader as numbers when they read as one, and
+// as the text typed otherwise, for the reader to refuse.
+export interface AllowanceText { personalFatigue: string, machineDelay: string }
+
+export function allowanceText(settings: Record<string, unknown>): AllowanceText {
+  const text = (value: unknown) => (typeof value === 'number' ? plainNumber(value) : '')
+  return { personalFatigue: text(settings.personal_fatigue_percent), machineDelay: text(settings.machine_delay_percent) }
+}
+
 // The whole edited sequence, sent as the next version of the one opened. A phase picked from the built-in lists that
-// the sequence does not list yet is added to its phases, named in the language on screen.
+// the sequence does not list yet is added to its phases, named in the language on screen. The settings are the
+// version opened's, with the two allowances as typed.
 export function buildContent(opened: SequenceFile, rows: StepRow[], note: string,
-  phaseName: (key: string) => string): SequenceContent {
+  phaseName: (key: string) => string, allowances: AllowanceText = allowanceText(opened.settings)): SequenceContent {
   const { version: _version, based_on_version: _basedOn, ...sequence } = opened.sequence
   const phases = [...opened.phases]
   for (const row of rows) {
@@ -201,7 +230,11 @@ export function buildContent(opened: SequenceFile, rows: StepRow[], note: string
   const before = new Map(opened.operations.map(op => [op.op_id, op]))
   return {
     sequence: { ...sequence, status: 'draft', note: note.trim() },
-    settings: opened.settings,
+    settings: {
+      ...opened.settings,
+      personal_fatigue_percent: readMinutes(allowances.personalFatigue),
+      machine_delay_percent: readMinutes(allowances.machineDelay),
+    },
     phases,
     operations: rows.map(row => operationFrom(row, before.get(row.op_id))),
   }
