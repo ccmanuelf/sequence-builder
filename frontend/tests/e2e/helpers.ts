@@ -152,7 +152,16 @@ export async function goToDark(page: Page) {
 // too wide (tag, test id, class and the start of its text).
 export async function wideElements(page: Page) {
   return page.evaluate(() => {
-    const past = [...document.querySelectorAll('body *')].filter(e => e.getBoundingClientRect().right > window.innerWidth + 0.5)
+    // An element inside a box that clips or scrolls on its own (a grid, a table wrapper) cannot widen the page.
+    const clipped = (e: Element) => {
+      for (let a = e.parentElement; a && a !== document.body; a = a.parentElement) {
+        if (getComputedStyle(a).overflowX !== 'visible')
+          return true
+      }
+      return false
+    }
+    const past = [...document.querySelectorAll('body *')]
+      .filter(e => e.getBoundingClientRect().right > window.innerWidth + 0.5 && !clipped(e))
     return past.filter(e => ![...e.children].some(c => past.includes(c))).slice(0, 8).map(e => ({
       tag: e.tagName.toLowerCase(),
       testid: e.getAttribute('data-testid'),
