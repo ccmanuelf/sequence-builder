@@ -65,7 +65,9 @@ test('the product list shows the newest version and opens it', async ({ page }) 
 
 test('a name already taken is refused in words, and nothing new is saved', async ({ page }) => {
   await newProduct(page, 'Tee four', 'Join shoulders', '0.25')
+  // Already at /#products: going to the same address changes nothing, so reload for an empty form.
   await page.goto('/#products')
+  await page.reload()
   await page.getByLabel('Product name').fill('Tee four')
   await page.getByLabel('First phase').selectOption('hemming')
   await page.getByLabel('First step').fill('Another step')
