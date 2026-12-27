@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { SequenceFile, Session, VersionMinutes, VersionRow } from '@/lib/api'
-import { IconArrowLeft, IconCircleCheck, IconDownload, IconMath, IconPencil } from '@tabler/icons-vue'
+import { IconArrowLeft, IconCircleCheck, IconDownload, IconMath, IconPencil, IconVideo } from '@tabler/icons-vue'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import StatusChip from '@/components/shared/StatusChip.vue'
@@ -9,13 +9,15 @@ import { calculatorText, roundedUpForOrder, showExact, showMinutes } from '@/lib
 import ExportLinks from '@/screens/ExportLinks.vue'
 import MathView from '@/screens/MathView.vue'
 import StepEditor from '@/screens/StepEditor.vue'
+import StudyPanel from '@/screens/StudyPanel.vue'
 
 // One product: its versions, newest first, and the one picked, read only, with its file to download. A saved version
 // is never edited (SPEC AC1): the step editor opens on the version shown and saves the change as the next number,
 // based on it, and the version just saved is shown. Its allowed minutes come from the backend, worked out from the
 // stored basic minutes and allowances (SPEC AC4), and its math view is one tap away (SPEC S1). Its material list, from
 // the calculator imports, shows under its steps. It exports as CSV, XLSX and PDF beside its file (ExportLinks). A
-// draft is released from here, after a confirmation (SPEC D2): the front door then offers it, its steps unchanged.
+// draft is released from here, after a confirmation (SPEC D2): the front door then offers it, its steps unchanged. A
+// step is timed by a Self-doc study from here too (StudyPanel, SPEC S4), whose approval saves the next version.
 const props = defineProps<{ productKey: string }>()
 const emit = defineEmits<{ back: [] }>()
 
@@ -31,6 +33,7 @@ const session = ref<Session | null>(null)
 const confirming = ref(false)
 const releasing = ref(false)
 const releasedNow = ref<number | null>(null)
+const studyOpen = ref(false)
 
 const next = computed(() => (versions.value[0]?.version ?? 0) + 1)
 
@@ -103,6 +106,11 @@ async function release() {
   }
 }
 
+// A study's approval saved the next version: it is shown, with the study panel still open on the approved study.
+async function studySaved(version: number) {
+  await load(version)
+}
+
 function startEditing() {
   confirming.value = false
   releasedNow.value = null
@@ -171,6 +179,9 @@ onMounted(() => load())
             <IconDownload class="ic" aria-hidden="true" />{{ t('editor.download', { n: shown.sequence.version }) }}
           </a>
           <ExportLinks v-if="!editing" :product-key="productKey" :version="shown.sequence.version" />
+          <button v-if="!editing" type="button" class="obtn" :aria-pressed="studyOpen" data-testid="study-button" @click="studyOpen = !studyOpen">
+            <IconVideo class="ic" aria-hidden="true" />{{ t('study.open') }}
+          </button>
           <button v-if="!editing && canRelease && !confirming" type="button" class="obtn" data-testid="release-button" @click="confirming = true">
             <IconCircleCheck class="ic" aria-hidden="true" />{{ t('products.release', { n: shown.sequence.version }) }}
           </button>
@@ -285,6 +296,15 @@ onMounted(() => load())
           </div>
         </section>
         <MathView v-if="mathOpen && minutesOf" class="mt-6" :answer="minutesOf" :operations="shown.operations" />
+        <StudyPanel
+          v-if="studyOpen"
+          class="mt-6"
+          :product-key="productKey"
+          :version="shown.sequence.version"
+          :operations="shown.operations"
+          :next="next"
+          @saved="studySaved"
+        />
         </template>
       </section>
     </template>

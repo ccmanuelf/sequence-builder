@@ -1,16 +1,17 @@
 """The backend: the sequence API, and the built frontend served as static files."""
 
 import os
+import uuid
 from pathlib import Path
 from typing import Any, Literal
 
 from decimal import Decimal
 
 from fastapi import Body, FastAPI, HTTPException, Query, Request
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from app import builtin_lists, codes, exports, handoff
+from app import builtin_lists, codes, exports, handoff, studies
 from app.allowances import exact, minutes
 from app.libraries import SYSTEMS, LibraryError, read_library
 from app.sequence_file import MAX_FILE_BYTES, SequenceFileError, read_sequence
@@ -41,12 +42,49 @@ def may_release(session: dict[str, str]) -> bool:
     return session["role"] in RELEASERS
 
 
+def may_approve_study(session: dict[str, str]) -> bool:
+    """Whether this session may approve a Self-doc study, which saves a new version with the step measured. SPEC S4
+    names the supervisor as the default owner, and an engineer where that role is on. In solo mode, the only mode so
+    far, the one user is Admin and does every step, so it may; team mode (SB11) puts the supervisor's check here."""
+    return session["role"] == "admin"
+
+
+# Self-doc videos (SPEC S4, D3): recorded with the phone's own camera and uploaded through the browser, kept on this
+# install only while their study is open, never in the public demo. The types a phone's camera records, refused by
+# name otherwise, and a limit on one video's size: 1 GB, the agent's call (2026-12-27), for the owner to confirm;
+# reversible here.
+VIDEO_TYPES = {"video/mp4": ".mp4", "video/quicktime": ".mov", "video/webm": ".webm"}
+MAX_VIDEO_BYTES = 1024 ** 3
+# One still per mark, taken in the browser from the video there, as a small JPEG: each cycle's still is its start mark's.
+MAX_STILL_BYTES = 512 * 1024
+# Demo mode (SPEC D1): set SEQUENCE_BUILDER_DEMO=1 for the public demo. So far it turns video upload off.
+DEMO_ENV = "SEQUENCE_BUILDER_DEMO"
+
+
+def _sniffed(head: bytes, kind: str) -> bool:
+    """Whether a video's first bytes are what its type says: an ISO media file (MP4 and MOV) names its "ftyp" box
+    first; a WebM file starts with the EBML header's id."""
+    if kind == "video/webm":
+        return head[:4] == b"\x1a\x45\xdf\xa3"
+    return head[4:8] == b"ftyp"
+
+
+def size_text(size: int) -> str:
+    """A size limit as a message says it: whole gigabytes or megabytes (1024-based) where it is one, else bytes. The
+    page writes it the same way (frontend/src/lib/study.ts, sizeText)."""
+    for unit, name in ((1024 ** 3, "GB"), (1024 ** 2, "MB")):
+        if size >= unit and size % unit == 0:
+            return f"{size // unit} {name}"
+    return f"{size} bytes"
+
+
 def as_draft(content: dict[str, Any]) -> dict[str, Any]:
     """The content a save or an import sends, with its status draft: the release route alone releases (may_release)."""
     return {**content, "sequence": {**content["sequence"], "status": "draft"}}
 
 
-def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None) -> FastAPI:
+def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None, demo: bool | None = None,
+               max_video_bytes: int = MAX_VIDEO_BYTES) -> FastAPI:
     # No /docs, /redoc or /openapi.json: nothing in the page calls them (no orphans).
     # Telemetry off, every part of it, whatever the environment says (FASTAPI_OTEL_AUTO_CONFIGURE included): nothing the
     # app sees may leave the machine (SPEC › Where data goes).
@@ -54,6 +92,11 @@ def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None)
                   telemetry={"tracing": False, "metrics": False, "logs": False, "operation_spans": False,
                              "auto_configure": False})
     storage = Storage(db_path or Path(os.environ.get("SEQUENCE_BUILDER_DB") or DEFAULT_DB))
+    # A video upload cut short by a crash or a stop leaves its partial file; none can be in progress yet, so it goes.
+    storage.sweep_partial_videos()
+    if demo is None:
+        demo = os.environ.get(DEMO_ENV) == "1"
+    video_upload = not demo
 
     @app.exception_handler(SequenceFileError)
     def refused(_request: Any, exc: SequenceFileError) -> JSONResponse:
@@ -73,6 +116,10 @@ def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None)
 
     @app.exception_handler(handoff.HandoffError)
     def handoff_refused(_request: Any, exc: handoff.HandoffError) -> JSONResponse:
+        return JSONResponse(status_code=422, content={"errors": exc.errors})
+
+    @app.exception_handler(studies.StudyError)
+    def study_refused(_request: Any, exc: studies.StudyError) -> JSONResponse:
         return JSONResponse(status_code=422, content={"errors": exc.errors})
 
     @app.get("/api/health")
@@ -342,6 +389,165 @@ def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None)
         # A starter step added to the step editor: its basic minutes, worked back from its SMV with the allowances of
         # the version being edited, so its allowed minutes are the SMV (app/builtin_lists.py, starter_basic).
         return builtin_lists.starter_basic(body)
+
+    # The line-mode Self-doc study (SPEC S4, AC5; app/studies.py, the figures; app/storage.py, how it is kept).
+
+    @app.get("/api/features")
+    def features() -> dict[str, Any]:
+        # What this install allows: video upload is off in demo mode (SPEC D1).
+        return {"video_upload": video_upload, "max_video_bytes": max_video_bytes, "video_types": list(VIDEO_TYPES)}
+
+    def upload_off() -> HTTPException:
+        return HTTPException(status_code=403, detail="video upload is off on this install (the public demo keeps no "
+                                                     "video): run the app on your own machine for a Self-doc study")
+
+    def study_answer(study: dict[str, Any]) -> dict[str, Any]:
+        """A study as the page shows it: what is kept, and the figures worked out from it (app/studies.py)."""
+        marks = studies.check_marks(study["marks"], study["cycles"])
+        rating, apart = studies.check_ratings(study["rating"], study["cycle_ratings"], study["cycles"])
+        op = next(op for op in read_sequence(storage.version_file(study["product_key"], study["version"]))["operations"]
+                  if op["op_id"] == study["op_id"])
+        return {**study, "video": study["video"] is not None, "operation": op["operation"],
+                **studies.figures(study["cycles"], marks, rating, apart)}
+
+    def found_study(study_id: int) -> dict[str, Any]:
+        try:
+            return storage.study(study_id)
+        except NotFound as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @app.get("/api/products/{key}/studies")
+    def product_studies(key: str) -> list[dict[str, Any]]:
+        return [study_answer(study) for study in storage.studies(key)]
+
+    @app.post("/api/products/{key}/studies", status_code=201)
+    def new_study(key: str, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        if not video_upload:
+            raise upload_off()
+        version, op_id = body.get("version"), body.get("op_id")
+        if isinstance(version, bool) or not isinstance(version, int):
+            raise HTTPException(status_code=422, detail="version must be a whole number")
+        if not isinstance(op_id, str):
+            raise HTTPException(status_code=422, detail="op_id: name the step to study")
+        try:
+            return study_answer(storage.create_study(key, version, op_id))
+        except NotFound as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @app.get("/api/studies/{study_id}")
+    def study(study_id: int) -> dict[str, Any]:
+        return study_answer(found_study(study_id))
+
+    @app.put("/api/studies/{study_id}/video")
+    async def upload_video(study_id: int, request: Request) -> dict[str, Any]:
+        # The video's bytes as the browser sends them, written to a file beside the database as they arrive, so a
+        # large one is never held in memory; refused past the limit, with nothing kept.
+        if not video_upload:
+            raise upload_off()
+        found_study(study_id)
+        try:
+            storage.check_video_slot(study_id)
+        except Conflict as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        kind = (request.headers.get("content-type") or "").split(";")[0].strip().lower()
+        if kind not in VIDEO_TYPES:
+            raise HTTPException(status_code=415, detail=f"a video of type {handoff.show(kind or 'none')} is not taken: "
+                                                        "upload an MP4, MOV or WebM video")
+        limit = f"larger than {size_text(max_video_bytes)}"
+        declared = request.headers.get("content-length")
+        if declared is not None and declared.isdigit() and int(declared) > max_video_bytes:
+            raise HTTPException(status_code=413, detail=f"the video is {limit}")
+        storage.videos.mkdir(parents=True, exist_ok=True)
+        part = storage.videos / f"study-{study_id}-{uuid.uuid4().hex}.part"
+        try:
+            size, head = 0, b""
+            with part.open("xb") as out:
+                async for chunk in request.stream():
+                    size += len(chunk)
+                    if size > max_video_bytes:
+                        raise HTTPException(status_code=413, detail=f"the video is {limit}")
+                    if len(head) < 8:
+                        head = (head + chunk)[:8]
+                    out.write(chunk)
+            if size == 0:
+                raise HTTPException(status_code=422, detail="the video is empty")
+            if not _sniffed(head, kind):
+                raise HTTPException(status_code=415, detail=f"the file is not the {kind} video it says it is")
+            return study_answer(storage.attach_video(study_id, part, VIDEO_TYPES[kind]))
+        except Conflict as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        finally:
+            part.unlink(missing_ok=True)
+
+    @app.get("/api/studies/{study_id}/video")
+    def study_video(study_id: int) -> FileResponse:
+        # Played back on the study page, ranges included, while the study is open; gone once it is approved.
+        found_study(study_id)
+        path = storage.video_path(study_id)
+        if path is None or not path.is_file():
+            raise HTTPException(status_code=404, detail=f"study {study_id} has no video")
+        kind = next(kind for kind, suffix in VIDEO_TYPES.items() if path.suffix == suffix)
+        return FileResponse(path, media_type=kind)
+
+    @app.put("/api/studies/{study_id}")
+    def mark_study(study_id: int, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        # The count of cycles, the marks in seconds, the study's rating and the cycles rated apart, as the page holds
+        # them; the readings and figures come back worked out here.
+        found_study(study_id)
+        try:
+            return study_answer(storage.mark(study_id, body.get("cycles"), body.get("marks"), body.get("rating"),
+                                             body.get("cycle_ratings", {})))
+        except Conflict as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @app.put("/api/studies/{study_id}/stills/{cycle}")
+    async def put_still(study_id: int, cycle: int, request: Request) -> dict[str, Any]:
+        found_study(study_id)
+        if (request.headers.get("content-type") or "").split(";")[0].strip().lower() != "image/jpeg":
+            raise HTTPException(status_code=415, detail="a still is a JPEG image")
+        raw = bytearray()
+        async for chunk in request.stream():
+            raw.extend(chunk)
+            if len(raw) > MAX_STILL_BYTES:
+                raise HTTPException(status_code=413, detail=f"a still is larger than {MAX_STILL_BYTES // 1024} KB")
+        if raw[:3] != b"\xff\xd8\xff":
+            raise HTTPException(status_code=415, detail="the still is not a JPEG image")
+        try:
+            return study_answer(storage.put_still(study_id, cycle, bytes(raw)))
+        except NotFound as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except Conflict as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @app.get("/api/studies/{study_id}/stills/{cycle}")
+    def still(study_id: int, cycle: int) -> Response:
+        try:
+            return Response(content=storage.still(study_id, cycle), media_type="image/jpeg")
+        except NotFound as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @app.delete("/api/studies/{study_id}")
+    def discard_study(study_id: int) -> dict[str, Any]:
+        # An open study removed with its marks, ratings, stills and video (the page asks first); an approved one is
+        # kept as it is.
+        found_study(study_id)
+        try:
+            storage.discard_study(study_id)
+        except Conflict as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return {"discarded": study_id}
+
+    @app.post("/api/studies/{study_id}/approve", status_code=201)
+    def approve_study(study_id: int, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        # Saves the next version with the step measured and deletes the video (SPEC S4, AC5).
+        if not may_approve_study(current_session()):
+            raise HTTPException(status_code=403, detail="only the study's owner approves it")
+        found_study(study_id)
+        try:
+            saved, approved = storage.approve_study(study_id, body.get("wide_spread", False))
+        except Conflict as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return {"version": saved, "study": study_answer(approved)}
 
     # Mounted last, so it can't shadow a route. A missing folder stops the server at startup: build the frontend first.
     app.mount("/", StaticFiles(directory=frontend_dist, html=True), name="frontend")

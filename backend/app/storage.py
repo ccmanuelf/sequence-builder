@@ -13,9 +13,14 @@ library loaded for a system is the one its codes are looked up in.
 The built-in lists and the starter step library (app/builtin_lists.py) are kept the same way: one row per version of
 each, never edited. Version 1 of each is the app's own, stored the first time the database opens; an edit saves the
 next number, based on the newest.
+
+A Self-doc study (app/studies.py) is one row, changed while it is open and never after its approval, which saves the
+next version and deletes the study's video; its stills are kept with it. An open study may be discarded, which removes
+it with its marks, stills and video; nothing removes an approved study or its stills.
 """
 
 import json
+import os
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -23,7 +28,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from app import builtin_lists, codes, handoff, libraries, samples
+from app import builtin_lists, codes, handoff, libraries, samples, studies
 from app.sequence_file import SequenceFileError, read_sequence, write_sequence
 
 SCHEMA = """
@@ -82,6 +87,44 @@ BEGIN SELECT RAISE(ABORT, 'a saved list version is never removed'); END;
 CREATE TRIGGER IF NOT EXISTS list_version_is_never_replaced BEFORE INSERT ON list_version
 WHEN EXISTS (SELECT 1 FROM list_version WHERE name = NEW.name AND version = NEW.version)
 BEGIN SELECT RAISE(ABORT, 'a saved list version is never replaced'); END;
+CREATE TABLE IF NOT EXISTS study (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    product_key TEXT NOT NULL,
+    version INTEGER NOT NULL,
+    op_id TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    video TEXT,
+    cycles INTEGER NOT NULL,
+    marks TEXT NOT NULL,
+    rating TEXT NOT NULL,
+    cycle_ratings TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('open', 'approved')),
+    approved_version INTEGER,
+    approved_at TEXT,
+    wide_spread INTEGER NOT NULL DEFAULT 0,
+    FOREIGN KEY (product_key, version) REFERENCES version (product_key, version)
+);
+CREATE TRIGGER IF NOT EXISTS study_is_kept_once_approved BEFORE UPDATE ON study
+WHEN OLD.status = 'approved'
+BEGIN SELECT RAISE(ABORT, 'an approved study is never edited'); END;
+CREATE TRIGGER IF NOT EXISTS approved_study_is_never_removed BEFORE DELETE ON study
+WHEN OLD.status = 'approved'
+BEGIN SELECT RAISE(ABORT, 'an approved study is never removed'); END;
+CREATE TABLE IF NOT EXISTS study_still (
+    study_id INTEGER NOT NULL REFERENCES study (id),
+    cycle INTEGER NOT NULL,
+    jpeg BLOB NOT NULL,
+    PRIMARY KEY (study_id, cycle)
+);
+CREATE TRIGGER IF NOT EXISTS still_is_kept_once_approved_on_insert BEFORE INSERT ON study_still
+WHEN (SELECT status FROM study WHERE id = NEW.study_id) IS NOT 'open'
+BEGIN SELECT RAISE(ABORT, 'a still is taken only while its study is open'); END;
+CREATE TRIGGER IF NOT EXISTS still_is_kept_once_approved_on_update BEFORE UPDATE ON study_still
+WHEN (SELECT status FROM study WHERE id = OLD.study_id) IS NOT 'open'
+BEGIN SELECT RAISE(ABORT, 'the stills of an approved study are never changed'); END;
+CREATE TRIGGER IF NOT EXISTS still_is_kept_once_approved_on_delete BEFORE DELETE ON study_still
+WHEN (SELECT status FROM study WHERE id = OLD.study_id) IS NOT 'open'
+BEGIN SELECT RAISE(ABORT, 'the stills of an approved study are never removed'); END;
 """
 
 # The app's version has one source, frontend/package.json.
@@ -140,6 +183,9 @@ def _now() -> str:
 class Storage:
     def __init__(self, path: Path):
         self.path = path
+        # A study's video, kept beside the database while its study is open, outside any folder the app serves; the
+        # folder is made with the first video uploaded.
+        self.videos = path.parent / "videos"
         path.parent.mkdir(parents=True, exist_ok=True)
         with self._connect() as db:
             db.executescript(SCHEMA)
@@ -180,70 +226,77 @@ class Storage:
         """
         if "materials" in content:
             raise SequenceFileError(["materials: material lines come only from a calculator import"])
-        key = (content.get("sequence") or {}).get("key")
         with self._connect() as db:
             # BEGIN IMMEDIATE takes the write lock now, so two saves can never take the same number.
             db.execute("BEGIN IMMEDIATE")
             try:
-                latest = db.execute(
-                    "SELECT MAX(version) FROM version WHERE product_key = ?", (key,)
-                ).fetchone()[0]
-                if based_on_version is None and latest is not None:
-                    raise Conflict(f"product {key!r} already exists: save a change on one of its versions")
-                base: dict[str, Any] = {}
-                if based_on_version is not None:
-                    found = db.execute(
-                        "SELECT file FROM version WHERE product_key = ? AND version = ?", (key, based_on_version)
-                    ).fetchone()
-                    if found is None:
-                        raise NotFound(f"product {key!r} has no version {based_on_version}")
-                    base = read_sequence(found[0])
-                elif handoff_file is not None:
-                    raise NotFound(f"product {key!r} has no version to import into")
-                base_ops = base.get("operations", [])
-                fresh: set[str] = set()
-                landed: list[dict[str, Any]] = []
-                touched: set[str | None] = set()
-                if handoff_file is not None:
-                    content, landed, fresh, touched = handoff.place(handoff_file, content, base_ops, work, materials)
-                _keep_imported_minutes(content, base_ops, fresh)
-                sequence = dict(content.get("sequence") or {})
-                kept_ids = {op.get("op_id") for op in content.get("operations") or [] if isinstance(op, dict)}
-                calculator = (handoff_file or {}).get("calculator", {}).get("name")
-                # A run replaces only its calculator's earlier lines where it lands: on the steps it touches (whose
-                # minutes it replaces, or that it puts a material line on), and on no step only when it brings lines on
-                # no step itself (app/handoff.py, place). Every other line is carried forward.
-                material_list = [m for m in base.get("materials", [])
-                                 if ("op_id" not in m or m["op_id"] in kept_ids)
-                                 and not ((m.get("calculator") or {}).get("name") == calculator
-                                          and m.get("op_id") in touched)]
-                material_list += landed
-                # Every coded step is worked out again from its codes and the newest library, never taken from the page.
-                codes.recompute(content, lambda system: self._newest_library(db, system))
-                sequence["version"] = (latest or 0) + 1
-                sequence["based_on_version"] = based_on_version
-                saved_at = _now()
-                document = {
-                    **FILE_HEADER,
-                    "created_at": saved_at,
-                    "sequence": sequence,
-                    "settings": content.get("settings"),
-                    "phases": content.get("phases"),
-                    "operations": content.get("operations"),
-                }
-                if material_list:
-                    document["materials"] = material_list
-                # write_sequence checks the whole file with the format v1 reader's rules before anything is stored.
-                text = write_sequence(document)
-                db.execute(
-                    "INSERT INTO version (product_key, version, based_on_version, saved_at, file) VALUES (?, ?, ?, ?, ?)",
-                    (key, sequence["version"], based_on_version, saved_at, text),
-                )
+                text = self._insert_version(db, content, based_on_version, handoff_file, work, materials)
                 db.execute("COMMIT")
             except BaseException:
                 db.execute("ROLLBACK")
                 raise
         return read_sequence(text)
+
+    def _insert_version(self, db: sqlite3.Connection, content: dict[str, Any], based_on_version: int | None,
+                        handoff_file: dict[str, Any] | None, work: Any, materials: Any) -> str:
+        """save_version's work, inside a write transaction the caller holds: the next version, checked and stored.
+        Returns the stored text."""
+        key = (content.get("sequence") or {}).get("key")
+        latest = db.execute(
+            "SELECT MAX(version) FROM version WHERE product_key = ?", (key,)
+        ).fetchone()[0]
+        if based_on_version is None and latest is not None:
+            raise Conflict(f"product {key!r} already exists: save a change on one of its versions")
+        base: dict[str, Any] = {}
+        if based_on_version is not None:
+            found = db.execute(
+                "SELECT file FROM version WHERE product_key = ? AND version = ?", (key, based_on_version)
+            ).fetchone()
+            if found is None:
+                raise NotFound(f"product {key!r} has no version {based_on_version}")
+            base = read_sequence(found[0])
+        elif handoff_file is not None:
+            raise NotFound(f"product {key!r} has no version to import into")
+        base_ops = base.get("operations", [])
+        fresh: set[str] = set()
+        landed: list[dict[str, Any]] = []
+        touched: set[str | None] = set()
+        if handoff_file is not None:
+            content, landed, fresh, touched = handoff.place(handoff_file, content, base_ops, work, materials)
+        _keep_imported_minutes(content, base_ops, fresh)
+        sequence = dict(content.get("sequence") or {})
+        kept_ids = {op.get("op_id") for op in content.get("operations") or [] if isinstance(op, dict)}
+        calculator = (handoff_file or {}).get("calculator", {}).get("name")
+        # A run replaces only its calculator's earlier lines where it lands: on the steps it touches (whose
+        # minutes it replaces, or that it puts a material line on), and on no step only when it brings lines on
+        # no step itself (app/handoff.py, place). Every other line is carried forward.
+        material_list = [m for m in base.get("materials", [])
+                         if ("op_id" not in m or m["op_id"] in kept_ids)
+                         and not ((m.get("calculator") or {}).get("name") == calculator
+                                  and m.get("op_id") in touched)]
+        material_list += landed
+        # Every coded step is worked out again from its codes and the newest library, never taken from the page.
+        codes.recompute(content, lambda system: self._newest_library(db, system))
+        sequence["version"] = (latest or 0) + 1
+        sequence["based_on_version"] = based_on_version
+        saved_at = _now()
+        document = {
+            **FILE_HEADER,
+            "created_at": saved_at,
+            "sequence": sequence,
+            "settings": content.get("settings"),
+            "phases": content.get("phases"),
+            "operations": content.get("operations"),
+        }
+        if material_list:
+            document["materials"] = material_list
+        # write_sequence checks the whole file with the format v1 reader's rules before anything is stored.
+        text = write_sequence(document)
+        db.execute(
+            "INSERT INTO version (product_key, version, based_on_version, saved_at, file) VALUES (?, ?, ?, ?, ?)",
+            (key, sequence["version"], based_on_version, saved_at, text),
+        )
+        return text
 
     def products(self) -> list[dict[str, Any]]:
         """Each product with its newest version's name, category, number and status."""
@@ -484,6 +537,236 @@ class Storage:
                 db.execute("ROLLBACK")
                 raise
         return self.list_version(name, latest + 1)
+
+    # Self-doc studies (SPEC S4, AC5; app/studies.py). A study belongs to one step of a saved version. While it is
+    # open its video sits in the videos folder and its marks, ratings and stills change as the user marks; each mark
+    # keeps the frame there as a still, numbered as the mark is, so the still of the mark that ends the last cycle is
+    # already there as the next cycle's when the count is raised. Its approval saves the next version with that step
+    # timed and measured, deletes the video, and keeps the marks, ratings and one still per cycle, never changed
+    # again (the study_* and still_* triggers). An open study may be discarded instead, which removes it all.
+
+    def _study_row(self, db: sqlite3.Connection, study_id: int) -> dict[str, Any]:
+        row = db.execute(
+            "SELECT id, product_key, version, op_id, created_at, video, cycles, marks, rating, cycle_ratings, status, "
+            "approved_version, approved_at, wide_spread FROM study WHERE id = ?", (study_id,)).fetchone()
+        if row is None:
+            raise NotFound(f"no study {study_id}")
+        (id_, key, version, op_id, created_at, video, cycles, marks, rating, cycle_ratings, status, approved_version,
+         approved_at, wide_spread) = row
+        stills = [cycle for (cycle,) in db.execute(
+            "SELECT cycle FROM study_still WHERE study_id = ? ORDER BY cycle", (study_id,)).fetchall()]
+        return {"id": id_, "product_key": key, "version": version, "op_id": op_id, "created_at": created_at,
+                "video": video, "cycles": cycles, "marks": json.loads(marks), "rating": rating,
+                "cycle_ratings": json.loads(cycle_ratings), "status": status, "approved_version": approved_version,
+                "approved_at": approved_at, "wide_spread": bool(wide_spread), "stills": stills}
+
+    def study(self, study_id: int) -> dict[str, Any]:
+        with self._connect() as db:
+            return self._study_row(db, study_id)
+
+    def studies(self, key: str) -> list[dict[str, Any]]:
+        """The product's studies, newest first."""
+        with self._connect() as db:
+            ids = [row[0] for row in db.execute(
+                "SELECT id FROM study WHERE product_key = ? ORDER BY id DESC", (key,)).fetchall()]
+            return [self._study_row(db, study_id) for study_id in ids]
+
+    def create_study(self, key: str, version: int, op_id: str) -> dict[str, Any]:
+        """An open study of one step of a saved version, at the default count and rating, with no video yet. A step
+        imported from a calculator keeps its calculator's minutes, so it takes no study."""
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                row = db.execute("SELECT file FROM version WHERE product_key = ? AND version = ?",
+                                 (key, version)).fetchone()
+                if row is None:
+                    raise NotFound(f"product {key!r} has no version {version}")
+                op = next((op for op in read_sequence(row[0])["operations"] if op["op_id"] == op_id), None)
+                if op is None:
+                    raise NotFound(f"version {version} has no step {handoff.show(op_id)}")
+                if op["method"] == "calculator":
+                    calculator = f"{op['calculator']['name']} {op['calculator']['version']}"
+                    raise studies.StudyError([f"{handoff.show(op_id)}: its minutes come from {calculator} and are "
+                                              "read-only; import a new run of the calculator to change them"])
+                cursor = db.execute(
+                    "INSERT INTO study (product_key, version, op_id, created_at, video, cycles, marks, rating, "
+                    "cycle_ratings, status) VALUES (?, ?, ?, ?, NULL, ?, '[]', ?, '{}', 'open')",
+                    (key, version, op_id, _now(), studies.DEFAULT_CYCLES, studies.DEFAULT_RATING))
+                study_id = cursor.lastrowid
+                db.execute("COMMIT")
+            except BaseException:
+                db.execute("ROLLBACK")
+                raise
+        return self.study(study_id)
+
+    def _open(self, db: sqlite3.Connection, study_id: int) -> dict[str, Any]:
+        study = self._study_row(db, study_id)
+        if study["status"] != "open":
+            raise Conflict(f"study {study_id} is approved: its marks, ratings and stills are kept as they are")
+        return study
+
+    def video_path(self, study_id: int) -> Path | None:
+        """Where the open study's video is kept, or None when it has none."""
+        study = self.study(study_id)
+        return None if study["video"] is None else self.videos / study["video"]
+
+    def check_video_slot(self, study_id: int) -> None:
+        """Refuse an upload to a study that is approved or already has its video, before any byte is kept."""
+        with self._connect() as db:
+            study = self._open(db, study_id)
+        if study["video"] is not None:
+            raise Conflict(f"study {study_id} already has its video")
+
+    def attach_video(self, study_id: int, part: Path, suffix: str) -> dict[str, Any]:
+        """Keep an uploaded video, written to `part` in the videos folder, as the study's video."""
+        name = f"study-{study_id}{suffix}"
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                study = self._open(db, study_id)
+                if study["video"] is not None:
+                    raise Conflict(f"study {study_id} already has its video")
+                os.replace(part, self.videos / name)
+                db.execute("UPDATE study SET video = ? WHERE id = ?", (name, study_id))
+                db.execute("COMMIT")
+            except BaseException:
+                db.execute("ROLLBACK")
+                raise
+        return self.study(study_id)
+
+    def mark(self, study_id: int, cycles: Any, marks: Any, rating: Any, cycle_ratings: Any) -> dict[str, Any]:
+        """Save the study's count, marks and ratings as the user sets them, checked (app/studies.py). Marks need its
+        video."""
+        cycles = studies.check_cycles(cycles)
+        studies.check_marks(marks, cycles)
+        studies.check_ratings(rating, cycle_ratings, cycles)
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                study = self._open(db, study_id)
+                if marks and study["video"] is None:
+                    raise Conflict(f"study {study_id} has no video to mark yet: upload it first")
+                db.execute("UPDATE study SET cycles = ?, marks = ?, rating = ?, cycle_ratings = ? WHERE id = ?",
+                           (cycles, json.dumps(marks), rating, json.dumps(cycle_ratings, sort_keys=True), study_id))
+                db.execute("COMMIT")
+            except BaseException:
+                db.execute("ROLLBACK")
+                raise
+        return self.study(study_id)
+
+    def put_still(self, study_id: int, cycle: int, jpeg: bytes) -> dict[str, Any]:
+        """Keep the still taken from the video at mark `cycle`, the start of that cycle; a new one replaces it while
+        open. The mark after the last cycle, number cycles + 1, keeps one too: it is the next cycle's start if the
+        count is raised, and approval drops it otherwise."""
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                study = self._open(db, study_id)
+                last = study["cycles"] + 1
+                if not 1 <= cycle <= last:
+                    raise NotFound(f"study {study_id} has no mark {cycle} (1 to {last})")
+                if cycle > len(study["marks"]):
+                    raise Conflict(f"mark {cycle} is not made yet")
+                changed = db.execute("UPDATE study_still SET jpeg = ? WHERE study_id = ? AND cycle = ?",
+                                     (jpeg, study_id, cycle)).rowcount
+                if not changed:
+                    db.execute("INSERT INTO study_still (study_id, cycle, jpeg) VALUES (?, ?, ?)",
+                               (study_id, cycle, jpeg))
+                db.execute("COMMIT")
+            except BaseException:
+                db.execute("ROLLBACK")
+                raise
+        return self.study(study_id)
+
+    def still(self, study_id: int, cycle: int) -> bytes:
+        with self._connect() as db:
+            row = db.execute("SELECT jpeg FROM study_still WHERE study_id = ? AND cycle = ?",
+                             (study_id, cycle)).fetchone()
+        if row is None:
+            raise NotFound(f"study {study_id} has no still for cycle {cycle}")
+        return row[0]
+
+    def discard_study(self, study_id: int) -> None:
+        """Remove an open study with its marks, ratings, stills and video. An approved study is kept as it is. The
+        video is deleted before the transaction ends, so a video that cannot be deleted leaves the study as it was."""
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                study = self._open(db, study_id)
+                db.execute("DELETE FROM study_still WHERE study_id = ?", (study_id,))
+                db.execute("DELETE FROM study WHERE id = ?", (study_id,))
+                if study["video"] is not None:
+                    (self.videos / study["video"]).unlink(missing_ok=True)
+                db.execute("COMMIT")
+            except BaseException:
+                db.execute("ROLLBACK")
+                raise
+
+    def sweep_partial_videos(self) -> list[str]:
+        """Remove the partial files an upload cut short left in the videos folder (a crash or a stop mid-upload): an
+        upload writes to a `.part` file and moves it to the study's video only once it is whole. Run at startup,
+        before any upload can be in progress. Returns the names removed."""
+        if not self.videos.is_dir():
+            return []
+        removed = []
+        for part in sorted(self.videos.glob("*.part")):
+            if part.is_file():
+                part.unlink(missing_ok=True)
+                removed.append(part.name)
+        return removed
+
+    def approve_study(self, study_id: int, wide_spread: Any) -> tuple[dict[str, Any], dict[str, Any]]:
+        """Save the next version of the study's product, based on the version the study was opened on, with the
+        step's basic minutes from the study, method timed and source measured, and the study approved; then delete
+        the video. Every cycle must be marked and have its still. When the readings spread widely the approval is
+        tagged "wide spread" (wide_spread true), and only then. The video is deleted before the transaction ends, so
+        a video that cannot be deleted leaves nothing saved. Returns the saved file and the approved study."""
+        if not isinstance(wide_spread, bool):
+            raise studies.StudyError(["wide_spread: must be true or false"])
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                study = self._open(db, study_id)
+                if study["video"] is None:
+                    raise Conflict(f"study {study_id} has no video: upload it and mark its cycles first")
+                cycles = study["cycles"]
+                marks = studies.check_marks(study["marks"], cycles)
+                rating, apart = studies.check_ratings(study["rating"], study["cycle_ratings"], cycles)
+                answer = studies.figures(cycles, marks, rating, apart)
+                if not answer["complete"]:
+                    raise Conflict(f"{cycles} cycles take {cycles + 1} marks; study {study_id} has {len(marks)}")
+                missing = [cycle for cycle in range(1, cycles + 1) if cycle not in study["stills"]]
+                if missing:
+                    raise Conflict(f"cycles {', '.join(map(str, missing))} have no still yet: undo back to "
+                                   "them and mark them again")
+                wide = answer["spread"]["wide"]
+                if wide and not wide_spread:
+                    raise Conflict(f"the readings spread widely: they ask for {answer['spread']['required']} cycles, "
+                                   f"more than the {cycles} taken; take more cycles or approve tagged wide spread")
+                if wide_spread and not wide:
+                    raise Conflict("the readings do not spread widely, so the approval is not tagged wide spread")
+                base = read_sequence(db.execute("SELECT file FROM version WHERE product_key = ? AND version = ?",
+                                                (study["product_key"], study["version"])).fetchone()[0])
+                operations = [studies.timed_step(op, cycles, rating, apart, answer["basic"]["stored"], wide_spread)
+                              if op["op_id"] == study["op_id"] else op for op in base["operations"]]
+                note = (f"{study['op_id']} timed by Self-doc study {study_id}: {cycles} cycles, measured"
+                        + ("; wide spread" if wide_spread else ""))
+                sequence = {**base["sequence"], "status": "draft", "note": note}
+                content = {"sequence": sequence, "settings": base["settings"], "phases": base["phases"],
+                           "operations": operations}
+                text = self._insert_version(db, content, study["version"], None, None, None)
+                saved = read_sequence(text)
+                db.execute("DELETE FROM study_still WHERE study_id = ? AND cycle > ?", (study_id, cycles))
+                db.execute("UPDATE study SET status = 'approved', video = NULL, approved_version = ?, approved_at = ?, "
+                           "wide_spread = ? WHERE id = ?",
+                           (saved["sequence"]["version"], saved["created_at"], int(wide_spread), study_id))
+                # The video goes now, before the commit: if it cannot be deleted, the approval saves nothing.
+                (self.videos / study["video"]).unlink(missing_ok=True)
+                db.execute("COMMIT")
+            except BaseException:
+                db.execute("ROLLBACK")
+                raise
+        return saved, self.study(study_id)
 
     @staticmethod
     def _known(name: str) -> None:

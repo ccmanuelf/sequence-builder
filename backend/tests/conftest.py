@@ -4,7 +4,9 @@ import socket
 import threading
 import time
 from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
+from typing import Any
 
 import pytest
 import uvicorn
@@ -24,23 +26,32 @@ def site(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return dist
 
 
-@pytest.fixture(scope="module")
-def server(site: Path) -> Iterator[tuple[str, int]]:
+@contextmanager
+def running(app: Any) -> Iterator[tuple[str, int]]:
+    """The app on a real server and port, stopped at the end."""
     # The port is bound here and the socket handed to uvicorn, so no other process can take it in between.
     listener = socket.socket()
     listener.bind(("127.0.0.1", 0))
     port = listener.getsockname()[1]
-    running = uvicorn.Server(uvicorn.Config(create_app(site, db_path=site.parent / "test.db"), log_level="warning"))
-    thread = threading.Thread(target=running.run, kwargs={"sockets": [listener]}, daemon=True)
+    running_server = uvicorn.Server(uvicorn.Config(app, log_level="warning"))
+    thread = threading.Thread(target=running_server.run, kwargs={"sockets": [listener]}, daemon=True)
     thread.start()
     deadline = time.monotonic() + 10
-    while not running.started:
+    while not running_server.started:
         if not thread.is_alive():
             raise RuntimeError("The server stopped before it started: see its log above")
         if time.monotonic() > deadline:
             raise RuntimeError("The server did not start within 10 seconds")
         time.sleep(0.01)
-    yield "127.0.0.1", port
-    running.should_exit = True
-    thread.join(timeout=10)
-    listener.close()
+    try:
+        yield "127.0.0.1", port
+    finally:
+        running_server.should_exit = True
+        thread.join(timeout=10)
+        listener.close()
+
+
+@pytest.fixture(scope="module")
+def server(site: Path) -> Iterator[tuple[str, int]]:
+    with running(create_app(site, db_path=site.parent / "test.db", demo=False)) as address:
+        yield address

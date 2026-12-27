@@ -51,6 +51,7 @@ def test_the_app_has_exactly_these_routes(site: Path, tmp_path: Path) -> None:
     routes = sorted((route.path, sorted(route.methods)) for route in app.routes if isinstance(route, APIRoute))
     assert routes == [
         ("/api/codes/evaluate", ["POST"]),
+        ("/api/features", ["GET"]),
         ("/api/handoff", ["POST"]),
         ("/api/health", ["GET"]),
         ("/api/libraries", ["GET"]),
@@ -61,6 +62,8 @@ def test_the_app_has_exactly_these_routes(site: Path, tmp_path: Path) -> None:
         ("/api/lists/{name}/versions/{version}", ["GET"]),
         ("/api/products", ["GET"]),
         ("/api/products/{key}/imports", ["POST"]),
+        ("/api/products/{key}/studies", ["GET"]),
+        ("/api/products/{key}/studies", ["POST"]),
         ("/api/products/{key}/versions", ["GET"]),
         ("/api/products/{key}/versions", ["POST"]),
         ("/api/products/{key}/versions/{version}", ["GET"]),
@@ -72,6 +75,14 @@ def test_the_app_has_exactly_these_routes(site: Path, tmp_path: Path) -> None:
         ("/api/samples", ["POST"]),
         ("/api/session", ["GET"]),
         ("/api/starter-steps/basic", ["POST"]),
+        ("/api/studies/{study_id}", ["DELETE"]),
+        ("/api/studies/{study_id}", ["GET"]),
+        ("/api/studies/{study_id}", ["PUT"]),
+        ("/api/studies/{study_id}/approve", ["POST"]),
+        ("/api/studies/{study_id}/stills/{cycle}", ["GET"]),
+        ("/api/studies/{study_id}/stills/{cycle}", ["PUT"]),
+        ("/api/studies/{study_id}/video", ["GET"]),
+        ("/api/studies/{study_id}/video", ["PUT"]),
     ]
 
 
