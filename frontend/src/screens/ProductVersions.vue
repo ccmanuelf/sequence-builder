@@ -1,16 +1,16 @@
 <script setup lang="ts">
 import type { SequenceFile, VersionRow } from '@/lib/api'
-import { IconArrowLeft, IconDeviceFloppy } from '@tabler/icons-vue'
+import { IconArrowLeft, IconDownload, IconPencil } from '@tabler/icons-vue'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import Field from '@/components/shared/Field.vue'
 import StatusChip from '@/components/shared/StatusChip.vue'
-import { Input } from '@/components/ui/input'
 import { api, ApiError } from '@/lib/api'
+import { showMinutes } from '@/lib/steps'
+import StepEditor from '@/screens/StepEditor.vue'
 
-// One product: its versions, newest first, and the one picked, read only. A saved version is never edited (SPEC
-// AC1): a change saves the next number, based on the version shown here. Changing the steps comes with the step
-// editor; here the change is the note that says why.
+// One product: its versions, newest first, and the one picked, read only, with its file to download. A saved version
+// is never edited (SPEC AC1): the step editor opens on the version shown and saves the change as the next number,
+// based on it, and the version just saved is shown.
 const props = defineProps<{ productKey: string }>()
 const emit = defineEmits<{ back: [] }>()
 
@@ -19,13 +19,13 @@ const { t, locale } = useI18n()
 const versions = ref<VersionRow[]>([])
 const shown = ref<SequenceFile | null>(null)
 const errors = ref<string[]>([])
-const note = ref('')
-const saving = ref(false)
+const editing = ref(false)
 
 const next = computed(() => (versions.value[0]?.version ?? 0) + 1)
 
+// The same text the step editor shows for these minutes (showMinutes), so the two never disagree.
 function minutes(value: number) {
-  return value.toLocaleString(locale.value, { maximumFractionDigits: 6 })
+  return showMinutes(value, locale.value)
 }
 
 function failed(error: unknown) {
@@ -52,28 +52,9 @@ async function load(pick?: number) {
   }
 }
 
-async function saveNext() {
-  if (!shown.value || saving.value || note.value.trim() === '')
-    return
-  saving.value = true
-  try {
-    const { sequence, settings, phases, operations } = shown.value
-    const { version: _version, based_on_version: _basedOn, ...rest } = sequence
-    const saved = await api.saveVersion(props.productKey, {
-      sequence: { ...rest, status: 'draft', note: note.value.trim() },
-      settings,
-      phases,
-      operations,
-    }, sequence.version)
-    note.value = ''
-    await load(saved.sequence.version)
-  }
-  catch (error) {
-    failed(error)
-  }
-  finally {
-    saving.value = false
-  }
+async function saved(version: number) {
+  editing.value = false
+  await load(version)
 }
 
 onMounted(() => load())
@@ -99,6 +80,7 @@ onMounted(() => load())
             :key="row.version"
             type="button"
             :aria-pressed="row.version === shown.sequence.version"
+            :disabled="editing"
             @click="show(row.version)"
           >
             {{ t('products.versionN', { n: row.version }) }}
@@ -115,7 +97,23 @@ onMounted(() => load())
           <span data-testid="based-on">{{ shown.sequence.based_on_version === null ? t('products.firstVersion') : t('products.basedOn', { n: shown.sequence.based_on_version }) }}</span>
           <span v-if="shown.sequence.note" data-testid="version-note">{{ shown.sequence.note }}</span>
         </div>
-        <div class="overflow-x-auto">
+        <div class="mb-3 flex flex-wrap gap-2">
+          <button v-if="!editing" type="button" class="obtn" @click="editing = true">
+            <IconPencil class="ic" aria-hidden="true" />{{ t('editor.open') }}
+          </button>
+          <a class="obtn" :href="api.fileUrl(productKey, shown.sequence.version)" download>
+            <IconDownload class="ic" aria-hidden="true" />{{ t('editor.download', { n: shown.sequence.version }) }}
+          </a>
+        </div>
+        <StepEditor
+          v-if="editing"
+          :product-key="productKey"
+          :opened="shown"
+          :next="next"
+          @saved="saved"
+          @cancel="editing = false"
+        />
+        <div v-else class="overflow-x-auto">
         <table class="w-full text-left" data-testid="step-table">
           <thead>
             <tr>
@@ -136,21 +134,6 @@ onMounted(() => load())
         </table>
         </div>
       </section>
-
-      <section aria-labelledby="next-heading" class="max-w-2xl">
-        <h3 id="next-heading" class="mb-1 text-heading-compact">{{ t('products.nextHeading', { n: next }) }}</h3>
-        <p class="mb-3 text-subtle-foreground">{{ t('products.nextHelp', { shown: shown.sequence.version, n: next }) }}</p>
-        <form class="flex flex-col gap-3" @submit.prevent="saveNext">
-          <Field v-slot="{ id }" :label="t('products.note')">
-            <Input :id="id" v-model="note" autocomplete="off" />
-          </Field>
-          <div>
-            <button type="submit" class="obtn" :disabled="note.trim() === '' || saving">
-              <IconDeviceFloppy class="ic" aria-hidden="true" />{{ t('products.saveNext', { n: next }) }}
-            </button>
-          </div>
-        </form>
-      </section>
     </template>
   </div>
 </template>
@@ -159,4 +142,5 @@ onMounted(() => load())
 th, td { padding: 8px 12px 8px 0; border-bottom: 1px solid var(--border); vertical-align: middle; }
 th { font-weight: 600; color: var(--muted-foreground); }
 .obtn:disabled { opacity: 0.55; cursor: not-allowed; }
+a.obtn { text-decoration: none; }
 </style>

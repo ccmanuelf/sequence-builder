@@ -71,6 +71,16 @@ def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None)
         # The saved file, byte for byte: the page shows what a reader of the file would get.
         return Response(content=text, media_type="application/json")
 
+    @app.get("/api/products/{key}/versions/{version}/file")
+    def version_file(key: str, version: int) -> Response:
+        try:
+            text = storage.version_file(key, version)
+        except NotFound as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        # The same stored text, as a download. The key matched a stored file, so it holds only a-z, 0-9 and "-".
+        return Response(content=text, media_type="application/json",
+                        headers={"content-disposition": f'attachment; filename="{key}-v{version}.json"'})
+
     # Mounted last, so it can't shadow a route. A missing folder stops the server at startup: build the frontend first.
     app.mount("/", StaticFiles(directory=frontend_dist, html=True), name="frontend")
     return app
