@@ -17,6 +17,13 @@ export function mayApproveStudy(session: Session | null) {
   return session !== null && session.role === 'admin'
 }
 
+// Who may save a teardown (SPEC S5: the supervisor or planner, the default owners). In solo mode the one user is
+// Admin, who may; the page's one check, beside the backend's own (backend/app/main.py, may_save_teardown), where team
+// mode's check goes (SB11).
+export function maySaveTeardown(session: Session | null) {
+  return session !== null && session.role === 'admin'
+}
+
 // What this install allows (GET /api/features): video upload is off in demo mode (SPEC D1).
 export interface Features { video_upload: boolean, max_video_bytes: number, video_types: string[] }
 
@@ -66,6 +73,52 @@ export function videoTypeOf(file: Blob & { name?: string }): string {
     return file.type
   const extension = file.name?.split('.').at(-1)?.toLowerCase() ?? ''
   return VIDEO_EXTENSIONS[extension] ?? 'application/octet-stream'
+}
+
+// A table-mode teardown as the backend keeps and works it out (backend/app/teardowns.py): each seam marked on playback,
+// with its details once filled in and their figures, the GSD codes evaluation and each starter step picked, every
+// figure as exact decimal text; and what a seam may take: its phases, the newest GSD library's codes and the newest
+// starter library's steps that are not machine-sewn, the ones a seam may add as handling.
+export interface HandlingPick { from: 'gsd_library' | 'starter', key: string }
+export interface SeamDetails {
+  operation: string
+  phase: string
+  length: { value: number | string | null, unit: string | null }
+  rpm: number | string | null
+  stitches_per_length: number | string | null
+  guide: string
+  stop: string
+  handling: HandlingPick[]
+}
+export interface SeamStarter { key: string, en: string, es: string, kind: string, study?: string | null, machine_type?: string | null, smv: string, allowance_factor: string, basic_min: string, stored: number }
+export interface SeamFigures {
+  codes: string
+  errors: string[]
+  gsd: CodesAnswer | null
+  starter: SeamStarter[]
+  gsd_basic_min?: string
+  // The seam's basic minutes, its GSD minutes and each starter step's; the GSD step stores only its own (stored).
+  basic_min: string | null
+  stored: number | null
+}
+export type TeardownSeam = { n: number, mark: number, figures: SeamFigures | null } & Partial<SeamDetails>
+export interface Teardown {
+  id: number
+  product_key: string
+  version: number | null
+  product_name: string | null
+  created_at: string
+  video: boolean
+  seams: TeardownSeam[]
+  status: 'open' | 'saved'
+  saved_version: number | null
+  saved_at: string | null
+  stills: number[]
+  complete: boolean
+  settings: { pace_level: string, speed_term: string, personal_fatigue_percent: number, machine_delay_percent: number }
+  phases: { key: string, en: string, es: string }[]
+  gsd_library: { name: string, version: string, codes: { code: string, tmu: string, description: string }[] } | null
+  starter_steps: { key: string, en: string, es: string, kind: string, smv: number }[]
 }
 
 export interface StudyMarking { cycles: number, marks: number[], rating: SelfDocStudy['rating'], cycle_ratings: SelfDocStudy['cycle_ratings'] }
@@ -514,6 +567,36 @@ export const api = {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ wide_spread: wideSpread }),
+    }),
+  teardowns: (key: string) => call<Teardown[]>(`/api/products/${encodeURIComponent(key)}/teardowns`),
+  // The teardowns that start a new product, for the products screen.
+  newProductTeardowns: () => call<Teardown[]>('/api/teardowns'),
+  // A teardown of a saved version, or one that starts a new product with its name and settings.
+  newTeardown: (key: string, start: { version: number } | { product_name: string, settings: typeof DEFAULT_SETTINGS }) =>
+    call<Teardown>(`/api/products/${encodeURIComponent(key)}/teardowns`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(start),
+    }),
+  uploadTeardownVideo: (id: number, file: Blob & { name?: string }) =>
+    call<Teardown>(`/api/teardowns/${id}/video`, { method: 'PUT', headers: { 'content-type': videoTypeOf(file) }, body: file }),
+  teardownVideoUrl: (id: number) => `/api/teardowns/${id}/video`,
+  markSeam: (id: number, mark: number) =>
+    call<Teardown>(`/api/teardowns/${id}/seams`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mark }) }),
+  undoSeam: (id: number) => call<Teardown>(`/api/teardowns/${id}/seams/last`, { method: 'DELETE' }),
+  fillSeam: (id: number, n: number, details: SeamDetails) =>
+    call<Teardown>(`/api/teardowns/${id}/seams/${n}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(details) }),
+  putSeamStill: (id: number, n: number, jpeg: Blob) =>
+    call<Teardown>(`/api/teardowns/${id}/stills/${n}`, { method: 'PUT', headers: { 'content-type': 'image/jpeg' }, body: jpeg }),
+  seamStillUrl: (id: number, n: number, taken: number) => `/api/teardowns/${id}/stills/${n}?taken=${taken}`,
+  discardTeardown: (id: number) => call<{ discarded: number }>(`/api/teardowns/${id}`, { method: 'DELETE' }),
+  // Saves the seams as draft steps tagged derived, as the next version or a new product's version 1; `lang` names a
+  // new product's phases. The video is deleted.
+  saveTeardown: (id: number, lang: string) =>
+    call<{ version: SequenceFile, teardown: Teardown }>(`/api/teardowns/${id}/save`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ lang }),
     }),
   saveVersion: (key: string, content: SequenceContent, basedOnVersion: number | null) =>
     call<SequenceFile>(`/api/products/${encodeURIComponent(key)}/versions`, {

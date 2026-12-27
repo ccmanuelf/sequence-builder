@@ -16,7 +16,9 @@ next number, based on the newest.
 
 A Self-doc study (app/studies.py) is one row, changed while it is open and never after its approval, which saves the
 next version and deletes the study's video; its stills are kept with it. An open study may be discarded, which removes
-it with its marks, stills and video; nothing removes an approved study or its stills.
+it with its marks, stills and video; nothing removes an approved study or its stills. A teardown (app/teardowns.py) is
+kept the same way, through the same code: open while its seams are marked and filled in, saved once, which saves the
+next version (or version 1 of a new product) and deletes its video, and never changed after.
 """
 
 import json
@@ -28,7 +30,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from app import builtin_lists, codes, handoff, libraries, samples, studies
+from app import builtin_lists, codes, handoff, libraries, samples, studies, teardowns
 from app.sequence_file import SequenceFileError, read_sequence, write_sequence
 
 SCHEMA = """
@@ -125,7 +127,53 @@ BEGIN SELECT RAISE(ABORT, 'the stills of an approved study are never changed'); 
 CREATE TRIGGER IF NOT EXISTS still_is_kept_once_approved_on_delete BEFORE DELETE ON study_still
 WHEN (SELECT status FROM study WHERE id = OLD.study_id) IS NOT 'open'
 BEGIN SELECT RAISE(ABORT, 'the stills of an approved study are never removed'); END;
+CREATE TABLE IF NOT EXISTS teardown (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    product_key TEXT NOT NULL,
+    version INTEGER,
+    product_name TEXT,
+    settings TEXT,
+    created_at TEXT NOT NULL,
+    video TEXT,
+    seams TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('open', 'saved')),
+    saved_version INTEGER,
+    saved_at TEXT,
+    CHECK ((version IS NULL) = (product_name IS NOT NULL)),
+    FOREIGN KEY (product_key, version) REFERENCES version (product_key, version)
+);
+CREATE TRIGGER IF NOT EXISTS teardown_is_kept_once_saved BEFORE UPDATE ON teardown
+WHEN OLD.status = 'saved'
+BEGIN SELECT RAISE(ABORT, 'a saved teardown is never edited'); END;
+CREATE TRIGGER IF NOT EXISTS saved_teardown_is_never_removed BEFORE DELETE ON teardown
+WHEN OLD.status = 'saved'
+BEGIN SELECT RAISE(ABORT, 'a saved teardown is never removed'); END;
+CREATE TABLE IF NOT EXISTS teardown_still (
+    teardown_id INTEGER NOT NULL REFERENCES teardown (id),
+    seam INTEGER NOT NULL,
+    jpeg BLOB NOT NULL,
+    PRIMARY KEY (teardown_id, seam)
+);
+CREATE TRIGGER IF NOT EXISTS teardown_still_is_kept_once_saved_on_insert BEFORE INSERT ON teardown_still
+WHEN (SELECT status FROM teardown WHERE id = NEW.teardown_id) IS NOT 'open'
+BEGIN SELECT RAISE(ABORT, 'a still is taken only while its teardown is open'); END;
+CREATE TRIGGER IF NOT EXISTS teardown_still_is_kept_once_saved_on_update BEFORE UPDATE ON teardown_still
+WHEN (SELECT status FROM teardown WHERE id = OLD.teardown_id) IS NOT 'open'
+BEGIN SELECT RAISE(ABORT, 'the stills of a saved teardown are never changed'); END;
+CREATE TRIGGER IF NOT EXISTS teardown_still_is_kept_once_saved_on_delete BEFORE DELETE ON teardown_still
+WHEN (SELECT status FROM teardown WHERE id = OLD.teardown_id) IS NOT 'open'
+BEGIN SELECT RAISE(ABORT, 'the stills of a saved teardown are never removed'); END;
 """
+
+# The two kinds of video capture, a Self-doc study (app/studies.py) and a teardown (app/teardowns.py), kept the same
+# way: a row open while its video is marked, its stills numbered by mark, closed once (approved or saved) and never
+# changed after. Their video, stills and discard share one code path below.
+CAPTURES = {
+    "study": {"table": "study", "stills": "study_still", "owner": "study_id", "number": "cycle",
+              "closed": "approved: its marks, ratings and stills are kept as they are"},
+    "teardown": {"table": "teardown", "stills": "teardown_still", "owner": "teardown_id", "number": "seam",
+                 "closed": "saved: its seams and stills are kept as they are"},
+}
 
 # The app's version has one source, frontend/package.json.
 APP_VERSION = json.loads((Path(__file__).resolve().parents[2] / "frontend" / "package.json").read_text())["version"]
@@ -553,8 +601,7 @@ class Storage:
             raise NotFound(f"no study {study_id}")
         (id_, key, version, op_id, created_at, video, cycles, marks, rating, cycle_ratings, status, approved_version,
          approved_at, wide_spread) = row
-        stills = [cycle for (cycle,) in db.execute(
-            "SELECT cycle FROM study_still WHERE study_id = ? ORDER BY cycle", (study_id,)).fetchall()]
+        stills = self._stills(db, "study", study_id)
         return {"id": id_, "product_key": key, "version": version, "op_id": op_id, "created_at": created_at,
                 "video": video, "cycles": cycles, "marks": json.loads(marks), "rating": rating,
                 "cycle_ratings": json.loads(cycle_ratings), "status": status, "approved_version": approved_version,
@@ -599,40 +646,87 @@ class Storage:
                 raise
         return self.study(study_id)
 
-    def _open(self, db: sqlite3.Connection, study_id: int) -> dict[str, Any]:
-        study = self._study_row(db, study_id)
-        if study["status"] != "open":
-            raise Conflict(f"study {study_id} is approved: its marks, ratings and stills are kept as they are")
-        return study
+    def _row(self, db: sqlite3.Connection, kind: str, item_id: int) -> dict[str, Any]:
+        return self._study_row(db, item_id) if kind == "study" else self._teardown_row(db, item_id)
 
-    def video_path(self, study_id: int) -> Path | None:
-        """Where the open study's video is kept, or None when it has none."""
-        study = self.study(study_id)
-        return None if study["video"] is None else self.videos / study["video"]
+    def _open(self, db: sqlite3.Connection, item_id: int, kind: str = "study") -> dict[str, Any]:
+        found = self._row(db, kind, item_id)
+        if found["status"] != "open":
+            raise Conflict(f"{kind} {item_id} is {CAPTURES[kind]['closed']}")
+        return found
 
-    def check_video_slot(self, study_id: int) -> None:
-        """Refuse an upload to a study that is approved or already has its video, before any byte is kept."""
+    def video_path(self, item_id: int, kind: str = "study") -> Path | None:
+        """Where an open study's or teardown's video is kept, or None when it has none."""
         with self._connect() as db:
-            study = self._open(db, study_id)
-        if study["video"] is not None:
-            raise Conflict(f"study {study_id} already has its video")
+            found = self._row(db, kind, item_id)
+        return None if found["video"] is None else self.videos / found["video"]
 
-    def attach_video(self, study_id: int, part: Path, suffix: str) -> dict[str, Any]:
-        """Keep an uploaded video, written to `part` in the videos folder, as the study's video."""
-        name = f"study-{study_id}{suffix}"
+    def check_video_slot(self, item_id: int, kind: str = "study") -> None:
+        """Refuse an upload to a study or teardown that is closed or already has its video, before any byte is kept."""
+        with self._connect() as db:
+            found = self._open(db, item_id, kind)
+        if found["video"] is not None:
+            raise Conflict(f"{kind} {item_id} already has its video")
+
+    def attach_video(self, item_id: int, part: Path, suffix: str, kind: str = "study") -> dict[str, Any]:
+        """Keep an uploaded video, written to `part` in the videos folder, as the study's or teardown's video."""
+        name = f"{kind}-{item_id}{suffix}"
+        table = CAPTURES[kind]["table"]
         with self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
             try:
-                study = self._open(db, study_id)
-                if study["video"] is not None:
-                    raise Conflict(f"study {study_id} already has its video")
+                found = self._open(db, item_id, kind)
+                if found["video"] is not None:
+                    raise Conflict(f"{kind} {item_id} already has its video")
                 os.replace(part, self.videos / name)
-                db.execute("UPDATE study SET video = ? WHERE id = ?", (name, study_id))
+                db.execute(f"UPDATE {table} SET video = ? WHERE id = ?", (name, item_id))
                 db.execute("COMMIT")
             except BaseException:
                 db.execute("ROLLBACK")
                 raise
-        return self.study(study_id)
+        with self._connect() as db:
+            return self._row(db, kind, item_id)
+
+    def _keep_still(self, db: sqlite3.Connection, kind: str, item_id: int, number: int, jpeg: bytes) -> None:
+        """Keep a mark's still, numbered as the mark is; a new one replaces it while the row is open (the triggers)."""
+        capture = CAPTURES[kind]
+        changed = db.execute(f"UPDATE {capture['stills']} SET jpeg = ? WHERE {capture['owner']} = ? AND "
+                             f"{capture['number']} = ?", (jpeg, item_id, number)).rowcount
+        if not changed:
+            db.execute(f"INSERT INTO {capture['stills']} ({capture['owner']}, {capture['number']}, jpeg) "
+                       "VALUES (?, ?, ?)", (item_id, number, jpeg))
+
+    def _stills(self, db: sqlite3.Connection, kind: str, item_id: int) -> list[int]:
+        capture = CAPTURES[kind]
+        return [number for (number,) in db.execute(
+            f"SELECT {capture['number']} FROM {capture['stills']} WHERE {capture['owner']} = ? "
+            f"ORDER BY {capture['number']}", (item_id,)).fetchall()]
+
+    def still(self, item_id: int, number: int, kind: str = "study") -> bytes:
+        capture = CAPTURES[kind]
+        with self._connect() as db:
+            row = db.execute(f"SELECT jpeg FROM {capture['stills']} WHERE {capture['owner']} = ? AND "
+                             f"{capture['number']} = ?", (item_id, number)).fetchone()
+        if row is None:
+            raise NotFound(f"{kind} {item_id} has no still for {capture['number']} {number}")
+        return row[0]
+
+    def discard(self, item_id: int, kind: str = "study") -> None:
+        """Remove an open study or teardown with its marks, stills and video. A closed one is kept as it is. The video
+        is deleted before the transaction ends, so a video that cannot be deleted leaves the row as it was."""
+        capture = CAPTURES[kind]
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                found = self._open(db, item_id, kind)
+                db.execute(f"DELETE FROM {capture['stills']} WHERE {capture['owner']} = ?", (item_id,))
+                db.execute(f"DELETE FROM {capture['table']} WHERE id = ?", (item_id,))
+                if found["video"] is not None:
+                    (self.videos / found["video"]).unlink(missing_ok=True)
+                db.execute("COMMIT")
+            except BaseException:
+                db.execute("ROLLBACK")
+                raise
 
     def mark(self, study_id: int, cycles: Any, marks: Any, rating: Any, cycle_ratings: Any) -> dict[str, Any]:
         """Save the study's count, marks and ratings as the user sets them, checked (app/studies.py). Marks need its
@@ -667,40 +761,12 @@ class Storage:
                     raise NotFound(f"study {study_id} has no mark {cycle} (1 to {last})")
                 if cycle > len(study["marks"]):
                     raise Conflict(f"mark {cycle} is not made yet")
-                changed = db.execute("UPDATE study_still SET jpeg = ? WHERE study_id = ? AND cycle = ?",
-                                     (jpeg, study_id, cycle)).rowcount
-                if not changed:
-                    db.execute("INSERT INTO study_still (study_id, cycle, jpeg) VALUES (?, ?, ?)",
-                               (study_id, cycle, jpeg))
+                self._keep_still(db, "study", study_id, cycle, jpeg)
                 db.execute("COMMIT")
             except BaseException:
                 db.execute("ROLLBACK")
                 raise
         return self.study(study_id)
-
-    def still(self, study_id: int, cycle: int) -> bytes:
-        with self._connect() as db:
-            row = db.execute("SELECT jpeg FROM study_still WHERE study_id = ? AND cycle = ?",
-                             (study_id, cycle)).fetchone()
-        if row is None:
-            raise NotFound(f"study {study_id} has no still for cycle {cycle}")
-        return row[0]
-
-    def discard_study(self, study_id: int) -> None:
-        """Remove an open study with its marks, ratings, stills and video. An approved study is kept as it is. The
-        video is deleted before the transaction ends, so a video that cannot be deleted leaves the study as it was."""
-        with self._connect() as db:
-            db.execute("BEGIN IMMEDIATE")
-            try:
-                study = self._open(db, study_id)
-                db.execute("DELETE FROM study_still WHERE study_id = ?", (study_id,))
-                db.execute("DELETE FROM study WHERE id = ?", (study_id,))
-                if study["video"] is not None:
-                    (self.videos / study["video"]).unlink(missing_ok=True)
-                db.execute("COMMIT")
-            except BaseException:
-                db.execute("ROLLBACK")
-                raise
 
     def sweep_partial_videos(self) -> list[str]:
         """Remove the partial files an upload cut short left in the videos folder (a crash or a stop mid-upload): an
@@ -767,6 +833,254 @@ class Storage:
                 db.execute("ROLLBACK")
                 raise
         return saved, self.study(study_id)
+
+    # Table-mode teardowns (SPEC S5, AC6; app/teardowns.py). A teardown belongs to one saved version, or starts a new
+    # product, named on it, with the settings it was started with. While it is open its video sits in the videos
+    # folder, and each seam marked on playback keeps its still, numbered as the seam is; its details are filled in
+    # seam by seam. Its save adds every seam as a draft step tagged derived and saves the next version (or version 1
+    # of the new product), deletes the video, and keeps the seams and stills, never changed again (the teardown_*
+    # triggers). An open teardown may be discarded instead, which removes it all (discard, shared with the study).
+
+    def _teardown_row(self, db: sqlite3.Connection, teardown_id: int) -> dict[str, Any]:
+        row = db.execute(
+            "SELECT id, product_key, version, product_name, settings, created_at, video, seams, status, saved_version, "
+            "saved_at FROM teardown WHERE id = ?", (teardown_id,)).fetchone()
+        if row is None:
+            raise NotFound(f"no teardown {teardown_id}")
+        (id_, key, version, name, settings, created_at, video, seams, status, saved_version, saved_at) = row
+        return {"id": id_, "product_key": key, "version": version, "product_name": name,
+                "settings": None if settings is None else json.loads(settings), "created_at": created_at,
+                "video": video, "seams": json.loads(seams), "status": status, "saved_version": saved_version,
+                "saved_at": saved_at, "stills": self._stills(db, "teardown", teardown_id)}
+
+    def teardown(self, teardown_id: int) -> dict[str, Any]:
+        with self._connect() as db:
+            return self._teardown_row(db, teardown_id)
+
+    def teardowns(self, key: str) -> list[dict[str, Any]]:
+        """The product's teardowns, newest first: those of its versions and one that starts it."""
+        with self._connect() as db:
+            ids = [row[0] for row in db.execute(
+                "SELECT id FROM teardown WHERE product_key = ? ORDER BY id DESC", (key,)).fetchall()]
+            return [self._teardown_row(db, teardown_id) for teardown_id in ids]
+
+    def new_product_teardowns(self) -> list[dict[str, Any]]:
+        """The teardowns that start a new product, newest first, open or saved."""
+        with self._connect() as db:
+            ids = [row[0] for row in db.execute(
+                "SELECT id FROM teardown WHERE version IS NULL ORDER BY id DESC").fetchall()]
+            return [self._teardown_row(db, teardown_id) for teardown_id in ids]
+
+    def _newest_list(self, db: sqlite3.Connection, name: str) -> dict[str, Any]:
+        return json.loads(db.execute("SELECT content FROM list_version WHERE name = ? ORDER BY version DESC LIMIT 1",
+                                     (name,)).fetchone()[0])
+
+    def teardown_context(self, found: dict[str, Any]) -> dict[str, Any]:
+        """What a teardown's seams are worked out with: the settings, the phases a seam may take, the newest GSD
+        library and its codes, and the newest starter library's steps. A teardown of a version takes the version's
+        settings and phases; one that starts a product takes its own settings and the phases of both phase lists."""
+        with self._connect() as db:
+            if found["version"] is not None:
+                base = read_sequence(db.execute("SELECT file FROM version WHERE product_key = ? AND version = ?",
+                                                (found["product_key"], found["version"])).fetchone()[0])
+                settings, phases = base["settings"], [{"key": ph["key"], "en": ph["name"], "es": ph["name"]}
+                                                      for ph in base["phases"]]
+            else:
+                base = None
+                settings = found["settings"]
+                phases = [entry for name in builtin_lists.PHASE_LISTS
+                          for entry in self._newest_list(db, name)["entries"]]
+            library = self._newest_library(db, "GSD")
+            row = db.execute("SELECT content FROM library WHERE system = 'GSD' ORDER BY id DESC LIMIT 1").fetchone()
+            gsd_codes = [] if row is None else [{"code": entry["code"], "tmu": entry["tmu"],
+                                                 "description": entry["description"]}
+                                                for entry in json.loads(row[0])["codes"]]
+            starter = {step["key"]: step for step in self._newest_list(db, builtin_lists.STARTER)["steps"]}
+            machine_types = self._newest_list(db, "machine_types")["entries"]
+        return {"base": base, "settings": settings, "phases": phases, "library": library, "gsd_codes": gsd_codes,
+                "starter": starter, "machine_types": machine_types}
+
+    def create_teardown(self, key: str, version: Any, product_name: Any, settings: Any) -> dict[str, Any]:
+        """An open teardown with no video yet: of a saved version (`version`), or starting a new product
+        (`product_name` and its `settings`, checked by the format reader as version 1 would be)."""
+        if version is not None:
+            if isinstance(version, bool) or not isinstance(version, int):
+                raise teardowns.TeardownError(["version: must be a whole number, or null for a new product"])
+            if product_name is not None or settings is not None:
+                raise teardowns.TeardownError(["a teardown of a version takes the version's name and settings"])
+        else:
+            if not isinstance(product_name, str) or not product_name.strip():
+                raise teardowns.TeardownError(["product_name: name the new product"])
+            # The new product's version 1 as the format reader would read it, with one stand-in step, so its key,
+            # name and settings are refused now, naming the field, rather than at the save.
+            probe = {**FILE_HEADER, "created_at": _now(),
+                     "sequence": {"key": key, "product_name": product_name.strip(), "status": "draft", "version": 1,
+                                  "based_on_version": None},
+                     "settings": settings, "phases": [{"key": "probe", "name": "probe"}],
+                     "operations": [{"op_id": "S10", "step": 10, "phase": "probe", "operation": "probe",
+                                     "kind": "manual", "predecessors": [], "method": "typed", "basic_time_min": 0,
+                                     "time_basis": "per_piece", "source": "entered"}]}
+            write_sequence(probe)
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                if version is not None:
+                    if db.execute("SELECT 1 FROM version WHERE product_key = ? AND version = ?",
+                                  (key, version)).fetchone() is None:
+                        raise NotFound(f"product {key!r} has no version {version}")
+                elif db.execute("SELECT 1 FROM version WHERE product_key = ?", (key,)).fetchone() is not None:
+                    raise Conflict(f"product {key!r} already exists: start the teardown from one of its versions")
+                cursor = db.execute(
+                    "INSERT INTO teardown (product_key, version, product_name, settings, created_at, video, seams, "
+                    "status) VALUES (?, ?, ?, ?, ?, NULL, '[]', 'open')",
+                    (key, version, None if version is not None else product_name.strip(),
+                     None if version is not None else json.dumps(settings), _now()))
+                teardown_id = cursor.lastrowid
+                db.execute("COMMIT")
+            except BaseException:
+                db.execute("ROLLBACK")
+                raise
+        return self.teardown(teardown_id)
+
+    def _set_seams(self, teardown_id: int, change: Any) -> dict[str, Any]:
+        """Change an open teardown's seams in one transaction: `change(db, found)` returns the new list."""
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                found = self._open(db, teardown_id, "teardown")
+                seams = change(db, found)
+                db.execute("UPDATE teardown SET seams = ? WHERE id = ?", (json.dumps(seams), teardown_id))
+                db.execute("COMMIT")
+            except BaseException:
+                db.execute("ROLLBACK")
+                raise
+        return self.teardown(teardown_id)
+
+    def add_seam(self, teardown_id: int, mark: Any) -> dict[str, Any]:
+        """A seam marked at `mark` seconds in the video, after the last one; its details are filled in after."""
+        def change(_db: sqlite3.Connection, found: dict[str, Any]) -> list[dict[str, Any]]:
+            if found["video"] is None:
+                raise Conflict(f"teardown {teardown_id} has no video to mark yet: upload it first")
+            seams = found["seams"]
+            return [*seams, {"mark": teardowns.check_mark(mark, [seam["mark"] for seam in seams])}]
+        return self._set_seams(teardown_id, change)
+
+    def undo_seam(self, teardown_id: int) -> dict[str, Any]:
+        """The last seam taken back, with its details and its still."""
+        def change(db: sqlite3.Connection, found: dict[str, Any]) -> list[dict[str, Any]]:
+            if not found["seams"]:
+                raise Conflict(f"teardown {teardown_id} has no seam to take back")
+            db.execute("DELETE FROM teardown_still WHERE teardown_id = ? AND seam = ?", (teardown_id,
+                                                                                         len(found["seams"])))
+            return found["seams"][:-1]
+        return self._set_seams(teardown_id, change)
+
+    def fill_seam(self, teardown_id: int, n: int, body: Any) -> dict[str, Any]:
+        """A seam's details, checked (app/teardowns.py, check_seam) and kept with its mark."""
+        found = self.teardown(teardown_id)
+        if not 1 <= n <= len(found["seams"]):
+            raise NotFound(f"teardown {teardown_id} has no seam {n}")
+        phase_keys = [phase["key"] for phase in self.teardown_context(found)["phases"]]
+        seam = teardowns.check_seam(n, body, phase_keys)
+
+        def change(_db: sqlite3.Connection, current: dict[str, Any]) -> list[dict[str, Any]]:
+            seams = current["seams"]
+            if not 1 <= n <= len(seams):
+                raise NotFound(f"teardown {teardown_id} has no seam {n}")
+            return [*seams[:n - 1], {"mark": seams[n - 1]["mark"], **seam}, *seams[n:]]
+        return self._set_seams(teardown_id, change)
+
+    def put_teardown_still(self, teardown_id: int, n: int, jpeg: bytes) -> dict[str, Any]:
+        """Keep the still taken from the video at seam `n`'s mark; a new one replaces it while open."""
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                found = self._open(db, teardown_id, "teardown")
+                if not 1 <= n <= len(found["seams"]):
+                    raise NotFound(f"teardown {teardown_id} has no seam {n} (1 to {len(found['seams'])})")
+                self._keep_still(db, "teardown", teardown_id, n, jpeg)
+                db.execute("COMMIT")
+            except BaseException:
+                db.execute("ROLLBACK")
+                raise
+        return self.teardown(teardown_id)
+
+    def save_teardown(self, teardown_id: int, lang: Any) -> tuple[dict[str, Any], dict[str, Any]]:
+        """Save the teardown's seams as draft steps, each seam a GSD step tagged derived followed by a step for each
+        starter step it adds as handling (app/teardowns.py, draft_steps): the next version of the version it was started
+        on, based on it, with a note; or version 1 of the new product it starts. Every seam must be filled in, worked
+        out and have its still. The video is deleted before the transaction ends, so a video that cannot be deleted
+        leaves nothing saved. `lang` (en or es) names a new product's phases and each handling step. Returns the saved
+        file and the saved teardown.
+
+        The seam-to-step handover (app/teardowns.py, draft_steps) is the one place a teardown's steps are made; a later
+        correction of the same steps (SPEC S6, the Anatomy reveal) starts from the version saved here."""
+        if lang not in ("en", "es"):
+            raise teardowns.TeardownError(["lang: en or es"])
+        found = self.teardown(teardown_id)
+        context = self.teardown_context(found)
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                found = self._open(db, teardown_id, "teardown")
+                if found["video"] is None:
+                    raise Conflict(f"teardown {teardown_id} has no video: upload it and mark its seams first")
+                seams = found["seams"]
+                if not seams:
+                    raise Conflict(f"teardown {teardown_id} has no seam marked yet")
+                empty = [str(n) for n, seam in enumerate(seams, start=1) if not teardowns.filled(seam)]
+                if empty:
+                    raise Conflict(f"seams {', '.join(empty)} have no details yet: fill them in first")
+                missing = [str(n) for n in range(1, len(seams) + 1) if n not in found["stills"]]
+                if missing:
+                    raise Conflict(f"seams {', '.join(missing)} have no still yet: undo back to them and mark them "
+                                   "again")
+                answers = [teardowns.figures(seam, context["settings"], context["library"], context["starter"])
+                           for seam in seams]
+                refused = [f"seam {n}: {message}" for n, answer in enumerate(answers, start=1)
+                           for message in answer["errors"]]
+                if refused:
+                    raise teardowns.TeardownError(refused)
+                base = context["base"]
+                ops = base["operations"] if base else []
+                used = {op["op_id"] for op in ops}
+                step_no = max((op["step"] for op in ops), default=0)
+                added = []
+                for n, (seam, answer) in enumerate(zip(seams, answers, strict=True), start=1):
+                    # Each step the seam gives is numbered 10 after the one before it.
+                    for step in teardowns.draft_steps(seam, answer, teardown_id, n, lang, context["machine_types"]):
+                        op_id = step["op_id"]
+                        while op_id in used:
+                            op_id += "x"
+                        used.add(op_id)
+                        step_no += 10
+                        added.append({**step, "op_id": op_id, "step": step_no})
+                note = f"{len(seams)} seam{'s' if len(seams) != 1 else ''} derived by teardown {teardown_id}"
+                if base:
+                    sequence = {**base["sequence"], "status": "draft", "note": note}
+                    content = {"sequence": sequence, "settings": base["settings"], "phases": base["phases"],
+                               "operations": [*ops, *added]}
+                else:
+                    names = {phase["key"]: phase[lang] for phase in context["phases"]}
+                    phases = list(dict.fromkeys(seam["phase"] for seam in seams))
+                    sequence = {"key": found["product_key"], "product_name": found["product_name"],
+                                "status": "draft", "note": note}
+                    content = {"sequence": sequence, "settings": context["settings"],
+                               "phases": [{"key": key, "name": names[key]} for key in phases], "operations": added}
+                text = self._insert_version(db, content, found["version"], None, None, None)
+                saved = read_sequence(text)
+                # Each seam keeps the figures it was saved with, so a later library never changes what it shows.
+                frozen = [{**seam, "figures": answer} for seam, answer in zip(seams, answers, strict=True)]
+                db.execute("UPDATE teardown SET status = 'saved', video = NULL, seams = ?, saved_version = ?, "
+                           "saved_at = ? WHERE id = ?",
+                           (json.dumps(frozen), saved["sequence"]["version"], saved["created_at"], teardown_id))
+                # The video goes now, before the commit: if it cannot be deleted, the save saves nothing.
+                (self.videos / found["video"]).unlink(missing_ok=True)
+                db.execute("COMMIT")
+            except BaseException:
+                db.execute("ROLLBACK")
+                raise
+        return saved, self.teardown(teardown_id)
 
     @staticmethod
     def _known(name: str) -> None:

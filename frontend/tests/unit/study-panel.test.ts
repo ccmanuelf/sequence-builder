@@ -262,7 +262,7 @@ describe('the Self-doc study screen', () => {
     host.querySelector<HTMLButtonElement>('[data-testid="study-discard"]')!.click()
     await settle()
     expect(sent(fetched, 'DELETE /api/studies/1')).toHaveLength(0)
-    expect(clean(host.querySelector('#discard-question'))).toBe('Discard study 1? Its video, marks, ratings and stills are deleted, and it can\'t be undone. The version studied stays as it is.')
+    expect(clean(host.querySelector('#study-discard-question'))).toBe('Discard study 1? Its video, marks, ratings and stills are deleted, and it can\'t be undone. The version studied stays as it is.')
     host.querySelector<HTMLButtonElement>('[data-testid="study-discard-yes"]')!.click()
     await settle()
     expect(sent(fetched, 'DELETE /api/studies/1')).toHaveLength(1)
