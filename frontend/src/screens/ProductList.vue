@@ -104,7 +104,9 @@ onMounted(load)
       <h2 id="products-heading" class="mb-3 text-heading-3">{{ t('products.heading') }}</h2>
       <p v-if="loadError.length" role="alert" class="text-destructive">{{ loadError.join(' ') }}</p>
       <p v-else-if="products && products.length === 0" data-testid="no-products">{{ t('products.none') }}</p>
-      <table v-else-if="products" class="w-full text-left" data-testid="product-table">
+      <!-- On a narrow screen the table scrolls inside its own box, so the page itself never scrolls sideways. -->
+      <div v-else-if="products" class="overflow-x-auto">
+      <table class="w-full text-left" data-testid="product-table">
         <thead>
           <tr>
             <th scope="col">{{ t('products.product') }}</th>
@@ -128,6 +130,7 @@ onMounted(load)
           </tr>
         </tbody>
       </table>
+      </div>
     </section>
 
     <section aria-labelledby="new-heading" class="max-w-2xl">

@@ -97,3 +97,24 @@ test('solo mode: the one user is Admin, with no sign-in', async ({ page }) => {
   await expect(page.getByTestId('session')).toHaveText('Solo mode · Admin')
   await expect(page.getByRole('textbox', { name: /password/i })).toHaveCount(0)
 })
+
+test.describe('at phone width', () => {
+  test.use({ viewport: { width: 390, height: 900 } })
+
+  test('neither screen scrolls sideways, in Spanish, with products saved', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('language', 'es'))
+    await page.goto('/')
+    await page.getByLabel('Nombre del producto').fill('Camisa de manga larga con aletilla')
+    await page.getByLabel('Primera fase').selectOption('assembly')
+    await page.getByLabel('Primer paso').fill('Unir hombros con costura de seguridad')
+    await page.getByRole('button', { name: 'Manejo de bulto', exact: true }).click()
+    await page.getByLabel('Minutos básicos').fill('0.35')
+    await page.getByRole('button', { name: 'Guardar versión 1' }).click()
+    await expect(page.getByTestId('product-heading')).toHaveText('Camisa de manga larga con aletilla')
+    const sideways = () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+    expect(await sideways()).toBeLessThanOrEqual(0)
+    await page.getByRole('button', { name: 'Todos los productos' }).click()
+    await expect(page.getByTestId('product-table')).toBeVisible()
+    expect(await sideways()).toBeLessThanOrEqual(0)
+  })
+})

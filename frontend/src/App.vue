@@ -28,7 +28,7 @@ onMounted(async () => {
 <template>
   <AppShell :subtitle="t('app.subtitle')">
     <template #controls>
-      <span v-if="session" class="text-label whitespace-nowrap" data-testid="session">
+      <span v-if="session" class="min-w-0 text-label" data-testid="session">
         {{ t(`session.mode.${session.mode}`) }} · {{ t(`session.role.${session.role}`) }}
       </span>
     </template>

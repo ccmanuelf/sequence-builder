@@ -115,6 +115,7 @@ onMounted(() => load())
           <span data-testid="based-on">{{ shown.sequence.based_on_version === null ? t('products.firstVersion') : t('products.basedOn', { n: shown.sequence.based_on_version }) }}</span>
           <span v-if="shown.sequence.note" data-testid="version-note">{{ shown.sequence.note }}</span>
         </div>
+        <div class="overflow-x-auto">
         <table class="w-full text-left" data-testid="step-table">
           <thead>
             <tr>
@@ -133,6 +134,7 @@ onMounted(() => load())
             </tr>
           </tbody>
         </table>
+        </div>
       </section>
 
       <section aria-labelledby="next-heading" class="max-w-2xl">
