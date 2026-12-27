@@ -156,5 +156,67 @@
     "test": "Test",
     "label": "Label",
     "pack": "Pack"
+  },
+  "guide": {
+    "button": "Guide",
+    "heading": "User guide",
+    "lead": "What each part of the app does, in one short section per feature built so far.",
+    "back": "Back to the app",
+    "sections": {
+      "versions": {
+        "title": "Products and numbered versions",
+        "p1": "Each product is kept as numbered versions. A new product starts as version 1, a draft, with one step in one phase. Open a product to see its versions, newest first, and pick one to read it.",
+        "p2": "A saved version is never edited. A change to the version shown is saved as the next number after the newest, and it records the version it came from and your note on what changed. Every earlier version stays exactly as it was.",
+        "p3": "The data is kept in one database file on this computer only; the README names the file. The features built so far send nothing off this computer.",
+        "p4": "Solo mode: the app runs on your own computer with no sign-in, and its one user is Admin."
+      },
+      "editor": {
+        "title": "The step editor",
+        "p1": "\"Edit steps\" opens the version shown in a grid. Each step has an operation, a phase (built-in sewing or harness, or the sequence's own), a kind (manual, machine or bundle handling), predecessors and basic minutes.",
+        "p2": "Predecessors are earlier steps' ids, separated by commas or spaces. Minutes take a point or a comma as the decimal mark.",
+        "p3": "A step keeps its id in every version; moving it changes only its number. Numbers follow the order on screen, by tens. A new step gets the next id by tens, never one removed while the editor is open.",
+        "p4": "On save, the file check refuses the version, naming the step, for a predecessor loop, an unknown predecessor, a repeated id, or minutes blank or not a number; a blank is never read as 0. The editor also refuses a comma after 1 to 999 and before exactly three digits, as in 1,000, which could mean thousands; 0,125 is a decimal.",
+        "exampleMove": "Example: steps S10, S20 and S30 are numbered 10, 20 and 30. Select S30 and press \"Move up\". The order is then S10, S30, S20, numbered 10, 20 and 30.",
+        "exampleAdd": "Example: the steps are S10, S20 and S30. Press \"Add a step\": the new step is S40, numbered 40. Remove it with \"Remove step\" and press \"Add a step\" again: the new step is S50, numbered 40.",
+        "table": {
+          "caption": "How typed minutes are read",
+          "typed": "Typed",
+          "shown": "Shown",
+          "refused": "Refused at save, nothing sent",
+          "rows": {
+            "r1": {
+              "typed": "0.25",
+              "shown": "0.25"
+            },
+            "r2": {
+              "typed": "0,25",
+              "shown": "0.25"
+            },
+            "r3": {
+              "typed": "1,5",
+              "shown": "1.5"
+            },
+            "r4": {
+              "typed": "0,125",
+              "shown": "0.125"
+            },
+            "r5": {
+              "typed": "1,000",
+              "shown": "Refused at save, nothing sent"
+            },
+            "r6": {
+              "typed": "2,500",
+              "shown": "Refused at save, nothing sent"
+            }
+          }
+        }
+      },
+      "download": {
+        "title": "Downloading a version's file",
+        "p1": "\"Download version N\" saves the version shown as its sequence file: one JSON file, exactly as it was stored, with the product's key and the version number in its name.",
+        "p2": "Every saved version passed the file check, so the file reads in any app that reads the sequence format (version 1), such as ALB-SAM, the line balancing app. It holds the steps with their basic minutes and the settings each reader needs.",
+        "p3": "Downloading changes nothing: the version stays as it is, and you can download it again at any time."
+      }
+    }
   }
 }
