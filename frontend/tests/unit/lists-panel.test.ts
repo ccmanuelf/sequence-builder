@@ -69,7 +69,7 @@ describe('the lists panel', () => {
     button(host, 'Add').click()
     await settle()
     const before = fetched.mock.calls.filter(call => call[0] === '/api/lists').length
-    button(host, 'Save as list version 2').click()
+    button(host, 'Save the sewing phases as version 2').click()
     await settle()
     expect(posts(fetched)).toEqual([['/api/lists/phases_sewing/versions', { based_on_version: 1, content: { entries: [
       { key: 'assembly', en: 'Assembly', es: 'Ensamble' },
@@ -80,6 +80,18 @@ describe('the lists panel', () => {
     expect(fetched.mock.calls.filter(call => call[0] === '/api/lists').length).toBe(before + 1)
   })
 
+  it('names the list it saves in its save button, in both languages, so it is never the step editor\'s "Save as version"', async () => {
+    i18n.global.locale.value = 'es'
+    const { host } = await mountPanel()
+    const save = () => host.querySelector('[data-testid="list-save"]')!.textContent?.trim()
+    expect(save()).toBe('Guardar las fases de costura como versión 2')
+    await change(host.querySelector<HTMLSelectElement>('[data-testid="list-pick"]')!, 'machine_types')
+    expect(save()).toBe('Guardar los tipos de máquina como versión 3')
+    i18n.global.locale.value = 'en'
+    await settle()
+    expect(save()).toBe('Save the machine types as version 3')
+  })
+
   it('shows the backend\'s refusal message by message and keeps the changes', async () => {
     const refusing: Backend = async () => new Response(JSON.stringify({ errors: ['"Assembly": the English name appears twice in this list'] }), { status: 422 })
     const { host } = await mountPanel(refusing)
@@ -88,7 +100,7 @@ describe('the lists panel', () => {
     await change(es!, 'Armado')
     button(host, 'Add').click()
     await settle()
-    button(host, 'Save as list version 2').click()
+    button(host, 'Save the sewing phases as version 2').click()
     await settle()
     const errors = host.querySelector('[data-testid="list-errors"]')!
     expect(errors.querySelector('p')!.textContent).toBe('Version 2 of the list was not saved:')
@@ -106,7 +118,7 @@ describe('the lists panel', () => {
     expect(cells('own')).toEqual(['Added on this install, estimate; basic minutes are worked back from it', 'Kitting', '—', '—', 'Manual'])
     expect(host.textContent).toContain('Each starter time is an SMV, which already holds its allowances.')
     await change(rowInputs(host, 's1')[2]!, '0,4')
-    button(host, 'Save as list version 2').click()
+    button(host, 'Save the starter step library as version 2').click()
     await settle()
     const [[path, body]] = posts(fetched) as [[string, { content: { steps: unknown[] } }]]
     expect(path).toBe('/api/lists/starter_steps/versions')

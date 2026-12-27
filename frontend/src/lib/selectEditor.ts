@@ -72,15 +72,18 @@ export class SelectEditor implements ICellEditorComp {
     })
   }
 
-  // The select gives way to a text box holding `text`.
+  // The select gives way to a text box holding `text`. The box takes the focus before the select leaves: a browser
+  // blurs a focused element as it is removed (Chromium does), and the grid ends the edit when its focus goes nowhere
+  // (stopEditingWhenCellsLoseFocus), which would close the cell before anything is typed.
   private typeInstead(text: string) {
     const input = document.createElement('input')
     input.className = 'grid-select'
     input.setAttribute('aria-label', this.params.other!.label())
     input.value = text
-    this.select.replaceWith(input)
+    this.select.after(input)
     this.input = input
     input.focus()
+    this.select.remove()
   }
 
   getGui() {

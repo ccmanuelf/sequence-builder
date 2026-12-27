@@ -173,14 +173,16 @@ onMounted(() => {
       <p class="text-subtle-foreground">{{ t('lists.help') }}</p>
     </div>
     <p v-if="failed" role="alert" class="text-destructive">{{ t('lists.unreachable') }} {{ failed.join(' ') }}</p>
+    <!-- Each picker is cut to the panel's width on a narrow screen, so its longest option (a version's date and time)
+         never widens the page. -->
     <div class="flex flex-wrap gap-4">
-      <Field v-slot="{ id }" :label="t('lists.list')">
-        <select :id="id" v-model="name" class="pick" data-testid="list-pick">
+      <Field v-slot="{ id }" :label="t('lists.list')" class="min-w-0 max-w-full">
+        <select :id="id" v-model="name" class="pick w-full" data-testid="list-pick">
           <option v-for="item in NAMES" :key="item" :value="item">{{ t(`lists.names.${item}`) }}</option>
         </select>
       </Field>
-      <Field v-slot="{ id }" :label="t('lists.shown')">
-        <select :id="id" class="pick" :value="shownVersion ?? ''" data-testid="list-version" @change="show(Number(($event.target as HTMLSelectElement).value))">
+      <Field v-slot="{ id }" :label="t('lists.shown')" class="min-w-0 max-w-full">
+        <select :id="id" class="pick w-full" :value="shownVersion ?? ''" data-testid="list-version" @change="show(Number(($event.target as HTMLSelectElement).value))">
           <option v-for="row in versions" :key="row.version" :value="row.version">
             {{ t(row.version === newest?.version ? 'lists.newestOption' : 'lists.versionOption', { n: row.version, at: savedAt(row.saved_at) }) }}
           </option>
@@ -317,8 +319,9 @@ onMounted(() => {
     </div>
 
     <div v-if="isNewest && newest" class="flex flex-wrap gap-2">
-      <button type="button" class="obtn" :disabled="saving" data-testid="list-save" @click="save">
-        <IconDeviceFloppy class="ic" aria-hidden="true" />{{ t('lists.save', { n: newest.version + 1 }) }}
+      <!-- Its name says which list it saves, so it is never taken for the step editor's own save; a long name wraps. -->
+      <button type="button" class="obtn wraps" :disabled="saving" data-testid="list-save" @click="save">
+        <IconDeviceFloppy class="ic" aria-hidden="true" />{{ t(`lists.save.${name}`, { n: newest.version + 1 }) }}
       </button>
       <button type="button" class="obtn" @click="reset">
         <IconArrowBackUp class="ic" aria-hidden="true" />{{ t('lists.reset') }}
@@ -334,4 +337,5 @@ th { font-weight: 600; color: var(--muted-foreground); }
 .cell { min-height: 36px; width: 14rem; max-width: 60vw; border: 1px solid var(--input); border-radius: var(--radius-sm); background: var(--card); color: var(--foreground); padding: 0 8px; }
 .cell.num { width: 6rem; text-align: right; }
 .obtn:disabled { opacity: 0.55; cursor: not-allowed; }
+.obtn.wraps { white-space: normal; text-align: start; padding-block: 8px; }
 </style>

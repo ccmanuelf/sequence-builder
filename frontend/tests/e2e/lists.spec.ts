@@ -54,8 +54,9 @@ async function newestList(page: Page, name: string) {
   return lists.find((list: { name: string }) => list.name === name)
 }
 
+// The panel's save button names the list it saves, so it is never taken for the step editor's own save.
 async function saveList(page: Page, list: string) {
-  await panel(page).getByRole('button', { name: /^Save as list version \d+$/ }).click()
+  await panel(page).getByRole('button', { name: new RegExp(`^Save the ${list.toLowerCase()} as version \\d+$`) }).click()
   await expect(panel(page).getByTestId('list-message')).toContainText(`Saved: ${list}, version`)
 }
 
@@ -117,7 +118,7 @@ test('a repeated name is refused by name, nothing is saved, and the change can b
   await panel(page).getByLabel('English name', { exact: true }).fill('overlock')
   await panel(page).getByLabel('Spanish name', { exact: true }).fill('Remalladora')
   await panel(page).getByRole('button', { name: 'Add', exact: true }).click()
-  await panel(page).getByRole('button', { name: /^Save as list version \d+$/ }).click()
+  await panel(page).getByRole('button', { name: /^Save the machine types as version \d+$/ }).click()
   const errors = panel(page).getByTestId('list-errors')
   await expect(errors.locator('li')).toHaveText(['"overlock": the English name appears twice in this list'])
   expect((await newestList(page, 'machine_types')).version).toBe(before.version)

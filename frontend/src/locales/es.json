@@ -402,7 +402,13 @@
     "removeNamed": "Quitar {name}",
     "addHeading": "Agregar una entrada",
     "add": "Agregar",
-    "save": "Guardar como versión {n} de la lista",
+    "save": {
+      "phases_sewing": "Guardar las fases de costura como versión {n}",
+      "phases_harness": "Guardar las fases de arnés o ensamble como versión {n}",
+      "machine_types": "Guardar los tipos de máquina como versión {n}",
+      "stitch_classes": "Guardar las clases de puntada como versión {n}",
+      "starter_steps": "Guardar la biblioteca de pasos iniciales como versión {n}"
+    },
     "reset": "Deshacer cambios",
     "saved": "Guardada: {list}, versión {n}.",
     "refused": "La versión {n} de la lista no se guardó:",

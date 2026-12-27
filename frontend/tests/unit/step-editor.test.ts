@@ -623,6 +623,31 @@ describe('the built-in lists in the step editor', () => {
     expect(content.operations[0]).toMatchObject({ machine_tool: 'Single-needle lockstitch', stitch_class: '301 lockstitch' })
   })
 
+  it('keeps the cell open on "Type another…": the text box takes the focus before the select leaves', async () => {
+    const editor = await mountEditor()
+    mounted = editor
+    const { host } = editor
+    const select = (await open(host, 'S10', 'machineTool')).querySelector('select')!
+    expect(document.activeElement).toBe(select)
+    // As Chromium does, a focused element blurs as it is removed, to nowhere; the grid ends an edit whose focus goes
+    // nowhere (stopEditingWhenCellsLoseFocus). jsdom fires nothing on removal, so the test adds it.
+    const removable = select as unknown as Record<'remove' | 'replaceWith', (...nodes: Node[]) => void>
+    for (const leave of ['remove', 'replaceWith'] as const) {
+      const original = removable[leave].bind(select)
+      removable[leave] = (...nodes: Node[]) => {
+        if (document.activeElement === select)
+          select.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: null }))
+        original(...nodes)
+      }
+    }
+    select.value = '\u0000other'
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+    await settle()
+    const input = cell(host, 'S10', 'machineTool').querySelector('input')
+    expect(input).not.toBeNull()
+    expect(document.activeElement).toBe(input)
+  })
+
   it('takes a machine type, a stitch class and a phase typed outside the lists; a typed phase joins the sequence\'s phases', async () => {
     const editor = await mountEditor()
     mounted = editor

@@ -402,7 +402,13 @@
     "removeNamed": "Remove {name}",
     "addHeading": "Add an entry",
     "add": "Add",
-    "save": "Save as list version {n}",
+    "save": {
+      "phases_sewing": "Save the sewing phases as version {n}",
+      "phases_harness": "Save the harness or assembly phases as version {n}",
+      "machine_types": "Save the machine types as version {n}",
+      "stitch_classes": "Save the stitch classes as version {n}",
+      "starter_steps": "Save the starter step library as version {n}"
+    },
     "reset": "Undo changes",
     "saved": "Saved: {list}, version {n}.",
     "refused": "Version {n} of the list was not saved:",
