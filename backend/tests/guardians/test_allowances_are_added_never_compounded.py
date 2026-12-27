@@ -35,6 +35,10 @@ SOURCES = [
 EXCEPTIONS = [
     ("frontend/src/components/calc/AnswerCard.vue", "/0.95",
      "a CSS font shorthand: 0.95 is the line height, not a division"),
+    ("frontend/src/locales/en.json", "((12.5) × (4) × (1.2) × (1.01))",
+     "the User Guide's GSD sewing term: the guide factor M (1.2) times the speed term (1.01), not allowances"),
+    ("frontend/src/locales/en.json", "((3.33) × (1.25) × (1.2) × (1.08))",
+     "the User Guide's GSD sewing term: the length 1.25 times the guide factor M (1.2), not allowances"),
 ]
 
 

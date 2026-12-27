@@ -110,6 +110,16 @@
           }
         },
         "tmu": { "type": "number", "minimum": 0, "maximum": 100000000 },
+        "sewing": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["rpm", "stitches_per_length", "length_unit"],
+          "properties": {
+            "rpm": { "type": "number", "exclusiveMinimum": 0, "maximum": 20000 },
+            "stitches_per_length": { "type": "number", "exclusiveMinimum": 0, "maximum": 100 },
+            "length_unit": { "enum": ["in", "cm"] }
+          }
+        },
         "basic_time_min": { "type": "number", "minimum": 0, "maximum": 10000 },
         "machine_run_min": { "type": "number", "minimum": 0, "maximum": 10000 },
         "time_basis": { "enum": ["per_piece", "per_bundle"] },

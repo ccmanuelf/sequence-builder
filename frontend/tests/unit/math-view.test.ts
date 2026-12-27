@@ -1,13 +1,13 @@
 import type { CodesAnswer, Operation, VersionMinutes } from '@/lib/api'
 import type { Formula } from '@/lib/formula'
-import type { MathText } from '@/lib/mathView'
+import type { GsdNames, MathText } from '@/lib/mathView'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
 import { i18n } from '@/i18n'
 import en from '@/locales/en.json'
 import es from '@/locales/es.json'
 import { asText, evaluate } from '@/lib/formula'
-import { allowanceFormulas, codeFormulas, stepFormulas, totalFormulas } from '@/lib/mathView'
+import { allowanceFormulas, burstFormulas, codeFormulas, gsdFormulas, stepFormulas, totalFormulas } from '@/lib/mathView'
 import MathView from '@/screens/MathView.vue'
 
 // SPEC AC4 on the page: allowed minutes = basic × (1 + personal and fatigue + machine delay where it applies), every
@@ -310,5 +310,154 @@ describe('a coded step in the math view on the page', () => {
     expect(clean(step.querySelector('[data-testid="codes-disagree"]')!)).toBe('This step\'s codes cannot be worked out now, '
       + 'so no formula is shown; saving the next version is refused until the reason below is fixed.')
     expect(clean(step)).toContain('no MTM-SD library is loaded: load one first')
+  })
+})
+
+// A GSD step (SPEC S3, Expectations): the backend's answers for K1 (S4MA, 15 st/in, 2000 RPM, banded by RPM) and K3
+// (S13.5LC, 12 st/in, 4250 RPM, the high-speed factor), worked from the formula in backend/app/gsd.py
+// (backend/tests/test_gsd_api.py checks the backend gives these). The page shows them and works none out.
+function gsdNames(messages: typeof en): GsdNames {
+  const m = messages.math
+  return {
+    stitchDensity: m.stitchDensity,
+    rpm: m.rpm,
+    mst: m.mst,
+    stitchesPerCm: m.stitchesPerCm,
+    rateOfFeed: m.rateOfFeed,
+    mstPerCm: m.mstPerCm,
+    speedTerm: m.speedTerm,
+    lengthOf: unit => m.length.replace('{unit}', unit),
+    guideFactor: guide => m.guideFactor.replace('{guide}', guide),
+    sewingTerm: m.sewingTerm,
+    startStop: m.startStop,
+    stopOf: stop => m.stopOf.replace('{stop}', stop),
+    burstTmu: code => m.burstTmu.replace('{code}', code),
+    burstMinutes: code => m.burstMinutes.replace('{code}', code),
+  }
+}
+
+const banded: CodesAnswer = {
+  system: 'GSD',
+  pace_level: 'MTM100',
+  speed_term: 'banded_rpm',
+  library: null,
+  codes: [],
+  bursts: [{ code: 'S4MA', count: 1, length: '4', unit: 'in', guide: 'M', guide_factor: '1.2', stop: 'A', stop_tmu: '0', rpm: '2000', stitches_per_length: '15', mst: '12.5', speed: { mode: 'banded_rpm', band_from: '0', band_below: '3000', factor: '1.01' }, sewing_term: '60.6', start_stop_tmu: '17', tmu: '77.6', tmu_total: '77.6', minutes: '0.04656' }],
+  tmu_sum: '77.6',
+  minutes_per_tmu: '0.0006',
+  basic_min: '0.04656',
+  inexact: false,
+}
+
+// The backend's answer for K3's burst with the high-speed factor: its figures whose decimal never ends are rounded
+// half up by the figure rule (backend/app/gsd.py, FIGURE_RULE).
+const fast: CodesAnswer = {
+  system: 'GSD',
+  pace_level: 'MTM100',
+  speed_term: 'high_speed_factor',
+  library: null,
+  codes: [],
+  bursts: [{ code: 'S13.5LC', count: 1, length: '13.5', unit: 'in', guide: 'L', guide_factor: '1.1', stop: 'C', stop_tmu: '20', rpm: '4250', stitches_per_length: '12', mst: '4.71', speed: { mode: 'high_speed_factor', stitches_per_cm: '4.72441', rate_of_feed: '899.58333', feed_limit: '445', above_limit: true, mst_per_cm: '1.85', factor: '1.07008' }, sewing_term: '74.78', start_stop_tmu: '17', tmu: '111.78', tmu_total: '111.78', minutes: '0.06707' }],
+  tmu_sum: '111.78',
+  minutes_per_tmu: '0.0006',
+  basic_min: '0.06707',
+  inexact: true,
+}
+
+describe('a GSD step\'s formulas', () => {
+  const text = mathText(en, 'en')
+  const gsd = gsdNames(en)
+
+  it('shows a banded burst as MST, the sewing term, its TMU and its minutes, every group bracketed', () => {
+    expect(lines(burstFormulas(banded.bursts![0]!, banded, text, gsd))).toEqual([
+      ['MST = ((Stitch density) ÷ ((RPM) × (0.0006)))', '= ((15) ÷ ((2000) × (0.0006))) = 12.5'],
+      ['Sewing term = ((MST) × (Length, in) × (Guide factor, M) × (Speed term))', '= ((12.5) × (4) × (1.2) × (1.01)) = 60.6'],
+      ['TMU, S4MA = ((Sewing term) + (Start and stop) + (Stop, A))', '= ((60.6) + (17) + (0)) = 77.6'],
+      ['Minutes, S4MA = ((TMU, S4MA) × (Minutes per TMU))', '= ((77.6) × (0.0006)) = 0.04656'],
+    ])
+    expect(lines(gsdFormulas(banded, text, gsd))).toEqual([
+      ['TMU sum = (TMU, S4MA)', '= (77.6) = 77.6'],
+      ['Minutes per TMU = ((60) ÷ (100000))', '= ((60) ÷ (100000)) = 0.0006'],
+      ['Basic minutes = ((TMU sum) × (Minutes per TMU))', '= ((77.6) × (0.0006)) = 0.04656'],
+    ])
+  })
+
+  it('shows the high-speed factor above 445 cm per minute as its own named steps', () => {
+    const shown = lines(burstFormulas(fast.bursts![0]!, fast, text, gsd))
+    expect(shown.map(([named]) => named)).toEqual([
+      'MST = ((Stitch density) ÷ ((RPM) × (0.0006)))',
+      'Stitches per cm = ((Stitch density) ÷ (2.54))',
+      'Rate of feed, cm per minute = ((RPM) ÷ (Stitches per cm))',
+      'MST per cm = ((Stitches per cm) ÷ ((RPM) × (0.0006)))',
+      'Speed term = (((((4.5) − (MST per cm)) × ((4.5) − (MST per cm))) ÷ (100)) + (1))',
+      'Sewing term = ((MST) × (Length, in) × (Guide factor, L) × (Speed term))',
+      'TMU, S13.5LC = ((Sewing term) + (Start and stop) + (Stop, C))',
+      'Minutes, S13.5LC = ((TMU, S13.5LC) × (Minutes per TMU))',
+    ])
+    expect(shown[4]![1]).toBe('= (((((4.5) − (1.85)) × ((4.5) − (1.85))) ÷ (100)) + (1)) = 1.07008')
+  })
+
+  it('gives, worked by hand from the numbers shown, the backend\'s figures', () => {
+    // Exact figures give the backend's figure to 9 places. A rounded figure (the figure rule) is worked from the exact
+    // value, never from the rounded one shown, so a hand calculation from the numbers shown lands within 0.2%.
+    for (const answer of [banded, fast]) {
+      for (const formula of [...burstFormulas(answer.bursts![0]!, answer, text, gsd), ...gsdFormulas(answer, text, gsd)]) {
+        // The numbers line, "= (…) = result": the bracketed part worked out with a calculator's operators.
+        const values = asText(formula.values)
+        const worked = values.slice(2, values.lastIndexOf(' = ')).replaceAll('×', '*').replaceAll('÷', '/').replaceAll('−', '-')
+        expect(/^[\d.()+\-*/ ]+$/.test(worked), worked).toBe(true)
+        // eslint-disable-next-line no-new-func
+        const byHand = Function(`return ${worked}`)() as number
+        if (answer.inexact)
+          expect(Math.abs(byHand - Number(formula.result.text)), formula.result.label).toBeLessThanOrEqual(Number(formula.result.text) * 0.002)
+        else
+          expect(byHand, formula.result.label).toBeCloseTo(Number(formula.result.text), 9)
+      }
+    }
+  })
+
+  it('shows Spanish figures with a decimal comma, constants too', () => {
+    const shown = lines(burstFormulas(fast.bursts![0]!, fast, mathText(es, 'es'), gsdNames(es)))
+    expect(shown[0]).toEqual(['MST = ((Densidad de puntada) ÷ ((RPM) × (0,0006)))', '= ((12) ÷ ((4250) × (0,0006))) = 4,71'])
+    expect(shown[1]![0]).toBe('Puntadas por cm = ((Densidad de puntada) ÷ (2,54))')
+  })
+})
+
+describe('a GSD step in the math view on the page', () => {
+  let unmount: (() => void) | undefined
+  afterEach(() => {
+    unmount?.()
+  })
+  const clean = (element: Element) => element.textContent!.replace(/\s+/g, ' ').trim()
+
+  async function show(evaluation: CodesAnswer, codes: string) {
+    const host = document.createElement('div')
+    document.body.append(host)
+    const entry = { system: 'GSD' as const, codes, evaluation, errors: [], missing: [], saved_library: null, newest_library: null, agrees: true }
+    const app = createApp({ render: () => h(MathView, { answer: { ...answer, coded: { S20: entry } }, operations }) }).use(i18n)
+    app.mount(host)
+    unmount = () => app.unmount()
+    await nextTick()
+    return host.querySelector('[data-step="S20"]')!
+  }
+
+  it('says the RPM band a banded burst took, and no figure is approximate', async () => {
+    const step = await show(banded, 'S4MA')
+    expect(clean(step.querySelector('[data-testid="codes-note"]')!)).toBe('GSD codes S4MA, at MTM100 (100,000 TMU per hour).')
+    expect(clean(step.querySelector('[data-testid="speed-note"]')!)).toBe('2000 RPM is below 3000 RPM: speed term 1.01, banded by RPM.')
+    expect(step.querySelector('[data-testid="inexact-note"]')).toBeNull()
+    expect(step.querySelectorAll('[data-codes]')).toHaveLength(7)
+  })
+
+  it('says when figures are rounded by the figure rule', async () => {
+    const step = await show(fast, 'S13.5LC')
+    expect(step.querySelector('[data-testid="speed-note"]')).toBeNull()
+    expect(clean(step.querySelector('[data-testid="inexact-note"]')!)).toBe('Some figures here have a decimal that never ends; each is shown rounded half up from its exact value: minutes to 5 places, TMU to 2, other figures to 5.')
+  })
+
+  it('says a feed not above 445 leaves the speed term at 1', async () => {
+    const burst = { ...banded.bursts![0]!, sewing_term: '60', tmu: '77', tmu_total: '77', minutes: '0.0462', speed: { mode: 'high_speed_factor' as const, stitches_per_cm: '5.90551', rate_of_feed: '338.66667', feed_limit: '445', above_limit: false, mst_per_cm: '4.92', factor: '1' } }
+    const step = await show({ ...banded, speed_term: 'high_speed_factor', bursts: [burst], tmu_sum: '77', basic_min: '0.0462', inexact: true }, 'S4MA')
+    expect(clean(step.querySelector('[data-testid="speed-note"]')!)).toBe('The rate of feed, 338.66667 cm per minute, is not above 445, so the speed term is 1.')
   })
 })

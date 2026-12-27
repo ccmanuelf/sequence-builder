@@ -1,6 +1,6 @@
 836f12d67852065b43216febadfb8b0cb84ec75b8a12c0004a3471f42aae7e67  backend/app/sequence_file.py
 0c3b8d9663ee2a5ca96b9aba955e2d2cb185721a57ba86d4ca796f3bb6be2919  backend/app/allowances.py
-b15267009fa56d711c7f92989f97bccd23ef13e9d388e88b67c654d9da732092  format/sequence-v1.schema.json
+4210b2edfd1afb83a96696f6399de26785a99a542c72eb3d3c7a4f020ebfeded  format/sequence-v1.schema.json
 84129edc2f7cb0c06dd838343f57829e2ec4fc8b4c63fa8d7ebcf8ff5317b837  format/examples/invalid/bad-created-at.json
 a24c254f7b8311fef1b2907730c3d4ba80bd59346c5e3fdf3100db5ffbeaefdc  format/examples/invalid/basic-time-too-large.json
 8013c30bd0665856b968ec7e1d5ceec5ad53a1771a5b55cdb12b4e5502fbd30e  format/examples/invalid/blank-basic-time.json
@@ -25,3 +25,4 @@ b0a9f9a248c191a45ce2391676b44591198a9e2ab17a4e9149e6fe1b27069d68  format/example
 b9495e6984c93584b9b9ddd9ae939c2d60d11a1057df791e023473c097828dcf  format/examples/valid/product-1-v3.json
 dbf29685489fdd81244973687b7a8bc2e3561f2bd39edfa876d053c5eb7e8823  format/examples/valid/product-2-v1-shared-predecessor.json
 75541b3a52f0b872bea973bbe8bde8c3639891bc028c0ee612007fd26a0b4461  format/examples/valid/product-3-v1-coded-step.json
+d7c98d67dac48251bda3107d156017103905a87aee03d50f2e039d83dab8d1ea  format/examples/valid/product-4-v1-gsd-sewing.json

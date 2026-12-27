@@ -15,7 +15,10 @@ bracketed. A step can also carry machine run minutes and a time basis, per piece
 is per bundle stays out of the total per piece. A step can be timed by MTM-1, MTM-SD, MTM-MEK or MTM-2: it carries its
 codes, looked up in a time-system library you load (the app ships none), and the backend works out their TMU and the
 step's basic minutes at the version's pace level, MTM100 or BSI 100, in `backend/app/codes.py` and
-`backend/app/time_base.py`, and again on every save. The other time systems and the starter library come next. What
+`backend/app/time_base.py`, and again on every save. A GSD step can also carry sewing codes, such as S8MA (S, the
+length, a guide letter and a stop letter), with its RPM, stitch density and length unit; the backend works each one out
+by the GSD sewing formula at the version's speed term, banded by RPM or the high-speed factor, in `backend/app/gsd.py`.
+The other time systems and the starter library come next. What
 the app will do, and how it is checked, is in [`SPEC.md`](SPEC.md).
 
 ## The sequence file
@@ -24,7 +27,7 @@ One JSON file holds one saved version of one product's sequence. The Sequence bu
 [ALB-SAM](https://github.com/ccmanuelf/alb-sam), the line balancing app, reads it.
 
 - `format/sequence-v1.schema.json` is the format, as a JSON Schema (draft 2020-12).
-- `format/examples/valid/` holds three full examples; `format/examples/invalid/` holds files a reader must refuse.
+- `format/examples/valid/` holds four full examples; `format/examples/invalid/` holds files a reader must refuse.
   The values in `format/examples/` are made up to show the format; none of them was measured.
 - `backend/app/sequence_file.py` reads, checks and writes the file. Beyond the schema it checks that each
   `op_id` and phase key appears once, that every phase and predecessor named exists, that predecessors form no
@@ -33,7 +36,10 @@ One JSON file holds one saved version of one product's sequence. The Sequence bu
 The file stores basic minutes and the settings (pace level, speed term, allowances). Readers work out allowed
 minutes from those settings; the format has no field for allowed minutes. A step timed by a time system also stores
 its `codes`, its `tmu` sum, `checked` and the `library` (name and version) they were worked out with, as the
-Sequence builder worked them out when it saved the version.
+Sequence builder worked them out when it saved the version. A GSD step also stores its `sewing` inputs: `rpm`,
+`stitches_per_length` and `length_unit` (`in` or `cm`). A GSD figure whose decimal never ends is shown and stored
+rounded half up from its exact value, minutes to 5 places and TMU to 2; one that ends keeps every digit. This is the
+app's rule, decided with the owner on 2026-12-27 (`backend/app/gsd.py`, `FIGURE_RULE`).
 
 ## Time-system libraries
 
@@ -50,7 +56,8 @@ The app ships no time-system table. "Load a library file", in the step editor, t
 }
 ```
 
-`system` is one of MTM-1, MTM-SD, MTM-MEK and MTM-2. A library holds 1 to 10,000 codes; each code is written once,
+`system` is one of MTM-1, MTM-SD, MTM-MEK, MTM-2 and GSD; a GSD library holds no code that reads as a sewing code
+(S8MA). A library holds 1 to 10,000 codes; each code is written once,
 holds no space and does not read as a count and a code (`2×A`, `2xA`, `×A`, `-xA`), and its `tmu` is a number from 0 up to below
 100,000,000. The file is checked and kept in the database, never changed. Loading it again with the same content
 changes nothing; the same name and version with other content is refused, so a changed library needs a new version.
@@ -123,7 +130,10 @@ también puede llevar minutos de máquina en marcha y una base de tiempo, por pi
 tiempo es por bulto queda fuera del total por pieza. Un paso puede medirse con MTM-1, MTM-SD, MTM-MEK o MTM-2: lleva
 sus códigos, que se buscan en una biblioteca de un sistema de tiempos que usted carga (la aplicación no incluye
 ninguna), y el backend calcula sus TMU y los minutos básicos del paso al nivel de ritmo de la versión, MTM100 o BSI 100,
-y de nuevo en cada guardado. La sección *Time-system libraries* de arriba describe el archivo de una biblioteca. Los
+y de nuevo en cada guardado. Un paso GSD también puede llevar códigos de costura, como S8MA (S, la longitud, una letra
+de guía y una de paro), con su RPM, su densidad de puntada y su unidad de longitud; el backend calcula cada uno con la
+fórmula de costura GSD al término de velocidad de la versión, por bandas de RPM o con el factor de alta velocidad, en
+`backend/app/gsd.py`. La sección *Time-system libraries* de arriba describe el archivo de una biblioteca. Los
 demás sistemas de tiempos y la biblioteca inicial llegan después.
 Qué hará y cómo se revisa está en [`SPEC.md`](SPEC.md) (en inglés).
 

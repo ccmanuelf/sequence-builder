@@ -10,9 +10,9 @@ import DataGrid from '@/components/shared/DataGrid.vue'
 import Field from '@/components/shared/Field.vue'
 import { Input } from '@/components/ui/input'
 import { editableColumn, numberColumn } from '@/design-system/grid-theme.js'
-import { api, ApiError, KINDS, PACE_LEVELS, PHASE_LISTS, TIME_BASES } from '@/lib/api'
+import { api, ApiError, KINDS, LENGTH_UNITS, PACE_LEVELS, PHASE_LISTS, SPEED_TERMS, TIME_BASES } from '@/lib/api'
 import { SelectEditor } from '@/lib/selectEditor'
-import { addStep, allowanceText, ambiguousSteps, buildContent, EDITOR_METHODS, isAmbiguous, isCoded, minutesCell, moveStep, removeStep, setCodesAnswer, setField, showExact, toRows, usedIds } from '@/lib/steps'
+import { addStep, allowanceText, ambiguousSteps, buildContent, EDITOR_METHODS, isAmbiguous, isCoded, isGsd, minutesCell, moveStep, removeStep, setCodesAnswer, setField, sewingOf, showExact, toRows, usedIds } from '@/lib/steps'
 import LibraryPanel from '@/screens/LibraryPanel.vue'
 
 // The steps of the version opened, in the starter's grid: add, change, reorder and remove them, then save the whole
@@ -20,7 +20,9 @@ import LibraryPanel from '@/screens/LibraryPanel.vue'
 // backend's reader checks what is saved, and a refusal is shown here in its words, which name the step (SPEC S8).
 // The version's two allowances and its pace level are changed here too, and saved with the steps as the next version:
 // in solo mode the one user is Admin, who may change them. A step timed by a time system (SPEC S3) carries its codes;
-// the backend works out their TMU and basic minutes, here as they are typed and again when the version is saved.
+// the backend works out their TMU and basic minutes, here as they are typed and again when the version is saved. A GSD
+// step also carries its RPM, stitch density and length unit, and its sewing codes take the speed term picked beside the
+// pace level (SPEC › Expectations), saved with the steps.
 const props = defineProps<{ productKey: string, opened: SequenceFile, next: number }>()
 const emit = defineEmits<{ saved: [version: number], cancel: [] }>()
 
@@ -33,6 +35,7 @@ const selected = ref<string | null>(null)
 const note = ref('')
 const allowances = ref(allowanceText(props.opened.settings))
 const paceLevel = ref(String(props.opened.settings.pace_level ?? PACE_LEVELS[0]))
+const speedTerm = ref(String(props.opened.settings.speed_term ?? SPEED_TERMS[0]))
 // The backend's refusal of a coded step's codes, by step: the step then shows no minutes.
 const codeErrors = ref<Record<string, string[]>>({})
 const saving = ref(false)
@@ -70,7 +73,8 @@ async function evaluate(opId: string) {
     return
   }
   try {
-    const answer = await api.evaluateCodes(row.method, row.codes, paceLevel.value)
+    const answer = await api.evaluateCodes(row.method, row.codes, paceLevel.value, speedTerm.value,
+      isGsd(row.method) ? sewingOf(row) : null)
     if (asked.get(opId) === ticket) {
       rows.value = setCodesAnswer(rows.value, opId, answer)
       const { [opId]: _cleared, ...rest } = codeErrors.value
@@ -92,7 +96,7 @@ function evaluateAll() {
   }
 }
 
-watch(paceLevel, evaluateAll)
+watch([paceLevel, speedTerm], evaluateAll)
 onMounted(evaluateAll)
 
 // The steps whose codes were refused, in the order shown.
@@ -110,9 +114,13 @@ const selectKeys = ['ArrowUp', 'ArrowDown', 'Home', 'End', ' ']
 const keepSelectKeys = (params: { editing: boolean, event: KeyboardEvent }) => params.editing && selectKeys.includes(params.event.key)
 
 const basisWord = (basis: unknown) => (typeof basis === 'string' && basis !== '' ? t(`allowances.basisWord.${basis}`) : '')
-const headers = { phase: 'editor.phase', kind: 'products.kind', timeBasis: 'allowances.timeBasis', method: 'editor.method' } as const
+const unitWord = (unit: unknown) => (typeof unit === 'string' && unit !== '' ? t(`editor.unitWord.${unit}`) : '')
+const headers = { phase: 'editor.phase', kind: 'products.kind', timeBasis: 'allowances.timeBasis', method: 'editor.method', lengthUnit: 'editor.lengthUnit' } as const
 
-function selectColumn(field: 'phase' | 'kind' | 'timeBasis' | 'method', params: SelectEditorParams, format: (value: unknown) => string): ColDef {
+// A GSD step's own cells: its sewing inputs are typed only on a GSD step.
+const onGsd = { editable: (p: { data?: StepRow }) => isGsd(p.data?.method), cellClassRules: { 'ds-editable': (p: { data?: StepRow }) => isGsd(p.data?.method) } }
+
+function selectColumn(field: 'phase' | 'kind' | 'timeBasis' | 'method' | 'lengthUnit', params: SelectEditorParams, format: (value: unknown) => string): ColDef {
   return {
     field,
     headerName: t(headers[field]),
@@ -166,6 +174,17 @@ const columns = computed<ColDef[]>(() => [
     type: 'rightAligned',
     valueFormatter: p => (p.value ? showExact(String(p.value), locale.value) : ''),
   },
+  // A GSD step's sewing inputs: RPM, stitch density and its length unit, which has no default.
+  { field: 'rpm', headerName: t('editor.rpm'), sortable: false, type: 'rightAligned', ...onGsd, valueFormatter: p => minutesCell(String(p.value ?? ''), locale.value), cellEditorParams: { useFormatter: true } },
+  { field: 'density', headerName: t('editor.density'), sortable: false, type: 'rightAligned', ...onGsd, valueFormatter: p => minutesCell(String(p.value ?? ''), locale.value), cellEditorParams: { useFormatter: true } },
+  {
+    ...selectColumn('lengthUnit', {
+      groups: () => [{ options: LENGTH_UNITS.map(unit => ({ value: unit, label: unitWord(unit) })) }],
+      placeholder: () => t('editor.pickUnit'),
+      label: () => t('editor.lengthUnit'),
+    }, unitWord),
+    ...onGsd,
+  },
   minutesColumn('basic', 'products.basicMinutes'),
   // Unattended machine time, beside basic minutes. Blank means the step has none.
   minutesColumn('machineRun', 'allowances.machineRun'),
@@ -191,7 +210,7 @@ function minutesColumn(field: 'basic' | 'machineRun', header: string): ColDef {
 
 function edit(change: { id: string | number, field: string, value: unknown }) {
   rows.value = setField(rows.value, String(change.id), change.field, change.value)
-  if (change.field === 'codes' || change.field === 'method')
+  if (['codes', 'method', 'rpm', 'density', 'lengthUnit'].includes(change.field))
     void evaluate(String(change.id))
 }
 
@@ -237,7 +256,7 @@ async function save() {
   saving.value = true
   errors.value = null
   try {
-    const saved = await api.saveVersion(props.productKey, buildContent(props.opened, rows.value, note.value, phaseName, allowances.value, paceLevel.value),
+    const saved = await api.saveVersion(props.productKey, buildContent(props.opened, rows.value, note.value, phaseName, allowances.value, paceLevel.value, speedTerm.value),
       props.opened.sequence.version)
     emit('saved', saved.sequence.version)
   }
@@ -307,6 +326,15 @@ async function save() {
         </select>
       </Field>
       <p class="text-subtle-foreground">{{ t('editor.paceHelp') }}</p>
+    </div>
+
+    <div class="flex max-w-2xl flex-col gap-1" data-testid="speed-field">
+      <Field v-slot="{ id }" :label="t('editor.speedTerm')">
+        <select :id="id" v-model="speedTerm" class="pick">
+          <option v-for="term in SPEED_TERMS" :key="term" :value="term">{{ t(`editor.speedWord.${term}`) }}</option>
+        </select>
+      </Field>
+      <p class="text-subtle-foreground">{{ t('editor.speedHelp') }}</p>
     </div>
 
     <LibraryPanel @loaded="evaluateAll" />

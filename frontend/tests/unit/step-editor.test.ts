@@ -263,7 +263,7 @@ describe('the step editor, with the real grid', () => {
   })
 
   it('sends the allowances typed, and a step\'s machine run time and time basis, as the next version', async () => {
-    const withSettings: SequenceFile = { ...three, settings: { settings_version: 1, pace_level: 'MTM100', allowance_form: 'add-on', personal_fatigue_percent: 15, machine_delay_percent: 5 } }
+    const withSettings: SequenceFile = { ...three, settings: { settings_version: 1, pace_level: 'MTM100', speed_term: 'banded_rpm', allowance_form: 'add-on', personal_fatigue_percent: 15, machine_delay_percent: 5 } }
     const editor = await mountEditor(withSettings)
     mounted = editor
     const { host } = editor
@@ -313,7 +313,7 @@ describe('the step editor, with the real grid', () => {
 describe('a coded step in the step editor', () => {
   const codedFile: SequenceFile = {
     ...opened,
-    settings: { settings_version: 1, pace_level: 'MTM100', allowance_form: 'add-on', personal_fatigue_percent: 15, machine_delay_percent: 5 },
+    settings: { settings_version: 1, pace_level: 'MTM100', speed_term: 'banded_rpm', allowance_form: 'add-on', personal_fatigue_percent: 15, machine_delay_percent: 5 },
     operations: [{ op_id: 'S10', step: 10, phase: 'assembly', operation: 'Fold label', kind: 'manual', predecessors: [], method: 'MTM-SD', codes: '2×KA KB', tmu: 311, basic_time_min: 0.1866, checked: true, time_basis: 'per_piece', source: 'table' }],
   }
   const library = { system: 'MTM-SD', name: 'Test library', version: '1', source: 'Made up', licence_holder: 'Nobody', code_count: 2, loaded_at: '2027-01-05T10:00:00Z', in_use: true }
@@ -346,7 +346,7 @@ describe('a coded step in the step editor', () => {
     const editor = await mountEditor(codedFile, () => {}, sent)
     mounted = editor
     const { host } = editor
-    expect(asks(sent)).toEqual([{ system: 'MTM-SD', codes: '2×KA KB', pace_level: 'MTM100' }])
+    expect(asks(sent)).toEqual([{ system: 'MTM-SD', codes: '2×KA KB', pace_level: 'MTM100', speed_term: 'banded_rpm', sewing: null }])
     expect(cell(host, 'S10', 'method').textContent).toBe('MTM-SD')
     expect(cell(host, 'S10', 'codes').textContent).toBe('2×KA KB')
     expect(cell(host, 'S10', 'tmu').textContent).toBe('311')
@@ -363,7 +363,7 @@ describe('a coded step in the step editor', () => {
     const { host } = editor
     await type(host, 'S10', 'codes', '2×KA KX')
     await settle()
-    expect(asks(sent).at(-1)).toEqual({ system: 'MTM-SD', codes: '2×KA KX', pace_level: 'MTM100' })
+    expect(asks(sent).at(-1)).toEqual({ system: 'MTM-SD', codes: '2×KA KX', pace_level: 'MTM100', speed_term: 'banded_rpm', sewing: null })
     const errors = host.querySelector('[data-testid="codes-errors"]')!
     expect(errors.textContent).toContain('These steps have no minutes yet, because their codes were refused:')
     expect([...errors.querySelectorAll('li')].map(li => li.textContent)).toEqual(['S10: KX: not in the MTM-SD library Test library 1'])
@@ -388,7 +388,7 @@ describe('a coded step in the step editor', () => {
     pace.value = 'BSI100'
     pace.dispatchEvent(new Event('change'))
     await settle()
-    expect(asks(sent).at(-1)).toEqual({ system: 'MTM-SD', codes: '2×KA KB', pace_level: 'BSI100' })
+    expect(asks(sent).at(-1)).toEqual({ system: 'MTM-SD', codes: '2×KA KB', pace_level: 'BSI100', speed_term: 'banded_rpm', sewing: null })
     expect(cell(host, 'S20', 'basic').textContent).toBe('0.1555')
     await submit(host, 'Coded at BSI 100')
     const save = sent.mock.calls.find(call => call[0] === '/api/products/tee/versions')!
@@ -436,5 +436,86 @@ describe('a coded step in the step editor', () => {
     const errors = editor.host.querySelector('[data-testid="library-errors"]')!
     expect(errors.querySelector('p')!.textContent).toBe('The library was not loaded:')
     expect([...errors.querySelectorAll('li')].map(li => li.textContent)).toEqual(['code APA: appears more than once'])
+  })
+})
+
+// A GSD step (SPEC S3, Expectations): its RPM, stitch density and length unit, and the speed term beside the pace
+// level. The answers are K1's (backend/tests/test_gsd_api.py, worked from the formula): S4MA, 15 st/in, 2000 RPM gives
+// 77.6 TMU banded by RPM and 77 with the high-speed factor.
+describe('a GSD step in the step editor', () => {
+  const sewn = { rpm: 2000, stitches_per_length: 15, length_unit: 'in' }
+  const gsdFile: SequenceFile = {
+    ...opened,
+    settings: { settings_version: 1, pace_level: 'MTM100', speed_term: 'banded_rpm', allowance_form: 'add-on', personal_fatigue_percent: 15, machine_delay_percent: 5 },
+    operations: [
+      { op_id: 'S10', step: 10, phase: 'assembly', operation: 'Sew side seam', kind: 'machine_held', predecessors: [], method: 'GSD', codes: 'S4MA', sewing: sewn, tmu: 77.6, basic_time_min: 0.04656, checked: true, time_basis: 'per_piece', source: 'table' },
+      { op_id: 'S20', step: 20, phase: 'assembly', operation: 'Trim', kind: 'manual', predecessors: ['S10'], method: 'typed', basic_time_min: 0.1, time_basis: 'per_piece', source: 'entered' },
+    ],
+  }
+
+  function backend() {
+    return vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === '/api/libraries')
+        return new Response('[]', { status: 200 })
+      if (path === '/api/codes/evaluate') {
+        const body = JSON.parse(String(init!.body))
+        if (!body.sewing?.length_unit)
+          return new Response(JSON.stringify({ errors: ['a sewing code needs the step\'s length unit: stitches per inch with inches (in), or stitches per cm with cm'] }), { status: 422 })
+        const fast = body.speed_term === 'high_speed_factor'
+        return new Response(JSON.stringify({ system: 'GSD', pace_level: body.pace_level, speed_term: body.speed_term, library: null, codes: [], bursts: [], tmu_sum: fast ? '77' : '77.6', minutes_per_tmu: '0.0006', basic_min: fast ? '0.0462' : '0.04656', inexact: false }), { status: 200 })
+      }
+      return new Response(JSON.stringify({ sequence: { version: 2 } }), { status: 201 })
+    })
+  }
+  const asks = (sent: ReturnType<typeof backend>) => sent.mock.calls.filter(call => call[0] === '/api/codes/evaluate').map(call => JSON.parse(String(call[1]!.body)))
+
+  it('opens with its sewing inputs, and the speed term picked works it out again and is saved', async () => {
+    const sent = backend()
+    const editor = await mountEditor(gsdFile, () => {}, sent)
+    mounted = editor
+    const { host } = editor
+    expect(asks(sent)).toEqual([{ system: 'GSD', codes: 'S4MA', pace_level: 'MTM100', speed_term: 'banded_rpm', sewing: sewn }])
+    expect(['rpm', 'density', 'lengthUnit', 'tmu', 'basic'].map(col => cell(host, 'S10', col).textContent))
+      .toEqual(['2000', '15', 'Per inch, inches', '77.6', '0.04656'])
+    // The typed step takes no sewing inputs.
+    await open(host, 'S20', 'rpm')
+    expect(cell(host, 'S20', 'rpm').querySelector('input')).toBeNull()
+
+    const speed = host.querySelector<HTMLSelectElement>('[data-testid="speed-field"] select')!
+    expect([...speed.options].map(option => option.textContent)).toEqual(['Banded by RPM', 'High-speed factor'])
+    speed.value = 'high_speed_factor'
+    speed.dispatchEvent(new Event('change'))
+    await settle()
+    expect(asks(sent).at(-1)).toMatchObject({ speed_term: 'high_speed_factor' })
+    expect(cell(host, 'S10', 'basic').textContent).toBe('0.0462')
+
+    await type(host, 'S10', 'density', '15,5')
+    await settle()
+    expect(asks(sent).at(-1)!.sewing).toEqual({ ...sewn, stitches_per_length: 15.5 })
+    await submit(host, 'High-speed factor')
+    const save = sent.mock.calls.find(call => call[0] === '/api/products/tee/versions')!
+    const content = JSON.parse(String(save[1]!.body)).content
+    expect(content.settings.speed_term).toBe('high_speed_factor')
+    expect(content.operations[0]).toMatchObject({ method: 'GSD', codes: 'S4MA', sewing: { ...sewn, stitches_per_length: 15.5 }, source: 'table' })
+    expect(content.operations[1]).toEqual(gsdFile.operations[1])
+  })
+
+  it('a step moved to GSD has no length unit until one is picked, and is refused naming it', async () => {
+    const sent = backend()
+    const editor = await mountEditor(gsdFile, () => {}, sent)
+    mounted = editor
+    const { host } = editor
+    await pick(host, 'S20', 'method', 'GSD')
+    await type(host, 'S20', 'codes', 'S2NA')
+    await type(host, 'S20', 'rpm', '3000')
+    await type(host, 'S20', 'density', '12')
+    await settle()
+    expect(asks(sent).at(-1)).toEqual({ system: 'GSD', codes: 'S2NA', pace_level: 'MTM100', speed_term: 'banded_rpm', sewing: { rpm: 3000, stitches_per_length: 12 } })
+    expect([...host.querySelectorAll('[data-testid="codes-errors"] li')].map(li => li.textContent))
+      .toEqual(['S20: a sewing code needs the step\'s length unit: stitches per inch with inches (in), or stitches per cm with cm'])
+    await pick(host, 'S20', 'lengthUnit', 'cm')
+    await settle()
+    expect(asks(sent).at(-1)!.sewing).toEqual({ rpm: 3000, stitches_per_length: 12, length_unit: 'cm' })
+    expect(host.querySelectorAll('[data-testid="codes-errors"] li')).toHaveLength(0)
   })
 })

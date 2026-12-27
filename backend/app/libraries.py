@@ -6,10 +6,11 @@ file is one object:
     {"system": "MTM-SD", "name": "...", "version": "...", "source": "...", "licence_holder": "...",
      "codes": [{"code": "...", "tmu": 10.6, "description": "..."}, ...]}
 
-It is checked before it is stored: a known system; name, version, source and licence holder written out; one to
-10,000 codes, each with a code that is not blank, holds no space and does not read as a count and a code (2×CODE, by the grammar the codes parser
+It is checked before it is stored: a known system (MTM-1, MTM-SD, MTM-MEK, MTM-2 or GSD); name, version, source and
+licence holder written out; one to 10,000 codes, each with a code that is not blank, holds no space and does not read as a count and a code (2×CODE, by the grammar the codes parser
 uses), appears
-once (compared by its whole text), a TMU figure that is a number from 0 up to below 100,000,000, and a description.
+once (compared by its whole text), in a GSD library does not read as a sewing code (S8MA, by the grammar app/gsd.py
+reads), a TMU figure that is a number from 0 up to below 100,000,000, and a description.
 The JSON is read strictly, as the sequence reader reads it: NaN, Infinity and a repeated key are refused.
 """
 
@@ -25,7 +26,7 @@ from typing import Any
 from app.allowances import exact, text
 from app.sequence_file import MAX_FILE_BYTES
 
-SYSTEMS = ("MTM-1", "MTM-SD", "MTM-MEK", "MTM-2")
+SYSTEMS = ("MTM-1", "MTM-SD", "MTM-MEK", "MTM-2", "GSD")
 MAX_CODES = 10_000
 MAX_TMU = 100_000_000
 MAX_TEXT = 500
@@ -38,6 +39,18 @@ CODE_FIELDS = ("code", "tmu", "description")
 # "×CODE" has a blank count; a token starting with a plain x and no count is a code. A library code that reads as a
 # count by this same grammar could never be looked up, so a library holding one is refused.
 COUNTED = re.compile(r"([-+]?[0-9.,]*)([x×])(.*)", re.DOTALL)
+
+
+# What reads as a GSD sewing code (app/gsd.py): S then a length made of digits, signs, points or commas, so a malformed
+# length is refused as one; or S with a blank length before a guide and a stop letter (SMA), refused for its blank
+# length. Any other token starting with S is a library code. A GSD library code that reads as a sewing code could never
+# be looked up, so a GSD library holding one is refused.
+SEWING = re.compile(r"S[-+0-9.,].*|S[NLMH][ABC]", re.DOTALL)
+
+
+def reads_as_sewing(code: str) -> bool:
+    """Whether the codes parser reads the code as a GSD sewing code."""
+    return SEWING.fullmatch(code) is not None
 
 
 def reads_as_count(token: str) -> re.Match[str] | None:
@@ -95,7 +108,7 @@ def _is_text(value: Any, limit: int = MAX_TEXT) -> bool:
             and not any("\ud800" <= ch <= "\udfff" for ch in value))
 
 
-def _check_code(index: int, entry: Any, seen: set[str], errors: list[str]) -> None:
+def _check_code(index: int, entry: Any, seen: set[str], errors: list[str], system: Any = None) -> None:
     where = f"codes {index + 1}"
     if not isinstance(entry, dict):
         errors.append(f"{where}: must be an object with code, tmu and description")
@@ -112,6 +125,8 @@ def _check_code(index: int, entry: Any, seen: set[str], errors: list[str]) -> No
             errors.append(f"{where}: a code holds no space")
         elif reads_as_count(code):
             errors.append(f"{where}: reads as a count and a code (2×CODE)")
+        elif system == "GSD" and reads_as_sewing(code):
+            errors.append(f"{where}: reads as a sewing code (S8MA)")
         if code in seen:
             errors.append(f"{where}: appears more than once")
         seen.add(code)
@@ -156,7 +171,7 @@ def read_library(raw: bytes) -> dict[str, Any]:
     else:
         seen: set[str] = set()
         for index, entry in enumerate(codes):
-            _check_code(index, entry, seen, errors)
+            _check_code(index, entry, seen, errors, data.get("system"))
             if len(errors) > 50:
                 break
     if errors:

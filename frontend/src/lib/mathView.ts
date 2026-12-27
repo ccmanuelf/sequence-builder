@@ -3,9 +3,9 @@
 // (backend/app/allowances.py): nothing is worked out on the page, so the table and the math view show one
 // calculation.
 
-import type { CodesAnswer, StepMinutes, VersionMinutes } from '@/lib/api'
+import type { BurstAnswer, CodesAnswer, StepMinutes, VersionMinutes } from '@/lib/api'
 import type { Formula, FormulaWords, Quantity, Term } from '@/lib/formula'
-import { add, divide, givenFormula, multiply, single } from '@/lib/formula'
+import { add, divide, givenFormula, multiply, single, subtract } from '@/lib/formula'
 import { showExact } from '@/lib/steps'
 
 // The plain-word names, in the interface language.
@@ -97,6 +97,91 @@ export function codeFormulas(answer: CodesAnswer, { names, words, locale }: Math
     const each = exact(names.tmuOf(item.code), item.tmu_each, locale)
     return item.count > 1 ? multiply(constant(item.count), each) : single(each)
   })
+  const total = exact(names.tmuSum, answer.tmu_sum, locale)
+  const minutesPerTmu = exact(names.minutesPerTmu, answer.minutes_per_tmu, locale)
+  return [
+    givenFormula(names.tmuSum, parts.length === 1 ? parts[0]! : add(...parts), total, undefined, words),
+    givenFormula(names.minutesPerTmu, perTmu(answer.pace_level), minutesPerTmu, undefined, words),
+    givenFormula(names.basic, multiply(total, minutesPerTmu), exact(names.basic, answer.basic_min, locale), undefined, words),
+  ]
+}
+
+// The names a GSD step's math view adds, in the interface language.
+export interface GsdNames {
+  stitchDensity: string
+  rpm: string
+  mst: string
+  stitchesPerCm: string
+  rateOfFeed: string
+  mstPerCm: string
+  speedTerm: string
+  lengthOf: (unit: string) => string
+  guideFactor: (guide: string) => string
+  sewingTerm: string
+  startStop: string
+  stopOf: (stop: string) => string
+  burstTmu: (code: string) => string
+  burstMinutes: (code: string) => string
+}
+
+// The constants of the GSD burst (backend/app/gsd.py): 0.0006 min per TMU, 2.54 cm per inch, and the high-speed
+// factor's 4.5 and 100.
+const BURST_PER_TMU = '0.0006'
+const CM_PER_INCH = '2.54'
+const HSF_BASE = '4.5'
+
+// One sewing burst, as named steps (backend/app/gsd.py): MST; the speed term (for the high-speed factor, stitches per
+// cm, the rate of feed and, above the limit, MST per cm and the factor; a band needs no formula); the sewing term; the
+// burst's TMU, with start and stop and its stop; and its minutes at the pace level. Every figure is the backend's.
+export function burstFormulas(burst: BurstAnswer, answer: CodesAnswer, { names, words, locale }: MathText, gsd: GsdNames): Formula[] {
+  const q = (label: string, text: string) => exact(label, text, locale)
+  // A constant is named by its own figure, with the language's decimal mark.
+  const fixed = (text: string) => q(showExact(text, locale), text)
+  const density = q(gsd.stitchDensity, burst.stitches_per_length)
+  const rpm = q(gsd.rpm, burst.rpm)
+  const perTmu = fixed(BURST_PER_TMU)
+  const mst = q(gsd.mst, burst.mst)
+  const speed = burst.speed
+  const factor = q(gsd.speedTerm, speed.factor)
+  const formulas = [givenFormula(gsd.mst, divide(density, multiply(rpm, perTmu)), mst, undefined, words)]
+  if (speed.mode === 'high_speed_factor') {
+    const perCm = q(gsd.stitchesPerCm, speed.stitches_per_cm!)
+    if (burst.unit === 'in')
+      formulas.push(givenFormula(gsd.stitchesPerCm, divide(density, fixed(CM_PER_INCH)), perCm, undefined, words))
+    formulas.push(givenFormula(gsd.rateOfFeed, divide(rpm, perCm), q(gsd.rateOfFeed, speed.rate_of_feed!), undefined, words))
+    if (speed.above_limit) {
+      const mstPerCm = q(gsd.mstPerCm, speed.mst_per_cm!)
+      formulas.push(givenFormula(gsd.mstPerCm, divide(perCm, multiply(rpm, perTmu)), mstPerCm, undefined, words))
+      const gap = () => subtract(fixed(HSF_BASE), mstPerCm)
+      formulas.push(givenFormula(gsd.speedTerm, add(divide(multiply(gap(), gap()), fixed('100')), fixed('1')), factor,
+        undefined, words))
+    }
+  }
+  const sewing = q(gsd.sewingTerm, burst.sewing_term)
+  formulas.push(givenFormula(gsd.sewingTerm, multiply(mst, q(gsd.lengthOf(burst.unit), burst.length),
+    q(gsd.guideFactor(burst.guide), burst.guide_factor), factor), sewing, undefined, words))
+  const tmu = q(gsd.burstTmu(burst.code), burst.tmu)
+  formulas.push(givenFormula(gsd.burstTmu(burst.code), add(sewing, q(gsd.startStop, burst.start_stop_tmu),
+    q(gsd.stopOf(burst.stop), burst.stop_tmu)), tmu, undefined, words))
+  const minutesPerTmu = q(names.minutesPerTmu, answer.minutes_per_tmu)
+  formulas.push(givenFormula(gsd.burstMinutes(burst.code), multiply(tmu, minutesPerTmu),
+    q(gsd.burstMinutes(burst.code), burst.minutes), undefined, words))
+  return formulas
+}
+
+// A GSD step's totals: its library codes' TMU and its bursts' TMU (a count times its TMU) added, the minutes per TMU at
+// the pace level, then its basic minutes.
+export function gsdFormulas(answer: CodesAnswer, { names, words, locale }: MathText, gsd: GsdNames): Formula[] {
+  const parts: Term[] = [
+    ...answer.codes.map((item) => {
+      const each = exact(names.tmuOf(item.code), item.tmu_each, locale)
+      return item.count > 1 ? multiply(constant(item.count), each) : single(each)
+    }),
+    ...(answer.bursts ?? []).map((burst) => {
+      const each = exact(gsd.burstTmu(burst.code), burst.tmu, locale)
+      return burst.count > 1 ? multiply(constant(burst.count), each) : single(each)
+    }),
+  ]
   const total = exact(names.tmuSum, answer.tmu_sum, locale)
   const minutesPerTmu = exact(names.minutesPerTmu, answer.minutes_per_tmu, locale)
   return [

@@ -5,13 +5,14 @@
 // name the step (SPEC S8). So a blank number goes to the reader as "" and is refused there: it is never read as 0 and
 // never dropped.
 
-import type { CodesAnswer, Operation, SequenceContent, SequenceFile } from '@/lib/api'
+import type { CodesAnswer, Operation, SequenceContent, SequenceFile, SewingInputs } from '@/lib/api'
 import { CODED_SYSTEMS } from '@/lib/api'
 
 // One step as the grid edits it. Predecessors, basic minutes and machine run minutes are kept as text: the stored
 // values written out (toRows), then as the user typed them. A blank machine run time means the step has none.
 // A step timed by a time system (method MTM-1, MTM-SD, MTM-MEK or MTM-2) carries its codes as typed; its TMU sum and
-// basic minutes are the backend's figures for those codes (setCodesAnswer), never typed.
+// basic minutes are the backend's figures for those codes (setCodesAnswer), never typed. A GSD step also carries its
+// sewing inputs as typed: RPM, stitch density and the length unit ('in' or 'cm', blank until the user picks one).
 export interface StepRow {
   op_id: string
   step: number
@@ -25,6 +26,9 @@ export interface StepRow {
   method: string
   codes: string
   tmu: string
+  rpm: string
+  density: string
+  lengthUnit: string
 }
 
 // The time systems a step can be timed by in the editor, and the one that means its minutes are typed.
@@ -32,6 +36,14 @@ export const EDITOR_METHODS = ['typed', ...CODED_SYSTEMS] as const
 
 export function isCoded(method: unknown): boolean {
   return (CODED_SYSTEMS as readonly unknown[]).includes(method)
+}
+
+export function isGsd(method: unknown): boolean {
+  return method === 'GSD'
+}
+
+function sewingOfOp(op: Operation): Record<string, unknown> {
+  return op.sewing !== null && typeof op.sewing === 'object' ? op.sewing as Record<string, unknown> : {}
 }
 
 export function toRows(operations: Operation[]): StepRow[] {
@@ -48,7 +60,32 @@ export function toRows(operations: Operation[]): StepRow[] {
     method: op.method,
     codes: typeof op.codes === 'string' ? op.codes : '',
     tmu: isCoded(op.method) && typeof op.tmu === 'number' ? plainNumber(op.tmu) : '',
+    ...sewingText(sewingOfOp(op)),
   }))
+}
+
+function sewingText(sewing: Record<string, unknown>): Pick<StepRow, 'rpm' | 'density' | 'lengthUnit'> {
+  const text = (value: unknown) => (typeof value === 'number' ? plainNumber(value) : '')
+  return {
+    rpm: text(sewing.rpm),
+    density: text(sewing.stitches_per_length),
+    lengthUnit: typeof sewing.length_unit === 'string' ? sewing.length_unit : '',
+  }
+}
+
+// A GSD step's sewing inputs as sent, or null when all three are blank. A number typed with a point or a comma is
+// sent as a number; other text is sent as typed, and a blank field is left out, so the backend names it.
+export function sewingOf(row: StepRow): SewingInputs | null {
+  if (row.rpm.trim() === '' && row.density.trim() === '' && row.lengthUnit === '')
+    return null
+  const sewing: SewingInputs = {}
+  if (row.rpm.trim() !== '')
+    sewing.rpm = readMinutes(row.rpm)
+  if (row.density.trim() !== '')
+    sewing.stitches_per_length = readMinutes(row.density)
+  if (row.lengthUnit !== '')
+    sewing.length_unit = row.lengthUnit
+  return sewing
 }
 
 // A coded step's figures from the backend's answer for its codes, or none when the codes were refused: then the
@@ -170,6 +207,9 @@ export function addStep(rows: StepRow[], used: Set<string>): StepRow[] {
     method: 'typed',
     codes: '',
     tmu: '',
+    rpm: '',
+    density: '',
+    lengthUnit: '',
   }]
 }
 
@@ -196,7 +236,7 @@ export function removeStep(rows: StepRow[], opId: string): StepRow[] {
 }
 
 export function setField(rows: StepRow[], opId: string, field: string, value: unknown): StepRow[] {
-  if (!['operation', 'phase', 'kind', 'predecessors', 'basic', 'machineRun', 'timeBasis', 'method', 'codes'].includes(field))
+  if (!['operation', 'phase', 'kind', 'predecessors', 'basic', 'machineRun', 'timeBasis', 'method', 'codes', 'rpm', 'density', 'lengthUnit'].includes(field))
     return rows
   return rows.map((row) => {
     if (row.op_id !== opId)
@@ -214,7 +254,7 @@ export function setField(rows: StepRow[], opId: string, field: string, value: un
 
 // Fields that say how the old basic minutes were made. When the user types other minutes, the step's minutes are
 // entered by hand from then on, so these no longer describe them and are left out.
-const methodFields = ['tmu', 'elements', 'readings', 'checked', 'calculator', 'codes', 'library']
+const methodFields = ['tmu', 'elements', 'readings', 'checked', 'calculator', 'codes', 'library', 'sewing']
 
 function operationFrom(row: StepRow, before: Operation | undefined): Operation {
   const basic = readMinutes(row.basic)
@@ -229,6 +269,10 @@ function operationFrom(row: StepRow, before: Operation | undefined): Operation {
     base.method = row.method
     base.codes = row.codes
     base.source = 'table'
+    // A GSD step sends its sewing inputs, when any is typed; no other step carries them.
+    const sewing = isGsd(row.method) ? sewingOf(row) : null
+    if (sewing)
+      base.sewing = sewing
   }
   else if (before && (basic !== before.basic_time_min || row.method !== before.method)) {
     for (const field of methodFields)
@@ -265,10 +309,10 @@ export function allowanceText(settings: Record<string, unknown>): AllowanceText 
 
 // The whole edited sequence, sent as the next version of the one opened. A phase picked from the built-in lists that
 // the sequence does not list yet is added to its phases, named in the language on screen. The settings are the
-// version opened's, with the two allowances as typed and the pace level picked.
+// version opened's, with the two allowances as typed, the pace level and the speed term picked.
 export function buildContent(opened: SequenceFile, rows: StepRow[], note: string,
   phaseName: (key: string) => string, allowances: AllowanceText = allowanceText(opened.settings),
-  paceLevel: unknown = opened.settings.pace_level): SequenceContent {
+  paceLevel: unknown = opened.settings.pace_level, speedTerm: unknown = opened.settings.speed_term): SequenceContent {
   const { version: _version, based_on_version: _basedOn, ...sequence } = opened.sequence
   const phases = [...opened.phases]
   for (const row of rows) {
@@ -283,6 +327,7 @@ export function buildContent(opened: SequenceFile, rows: StepRow[], note: string
       personal_fatigue_percent: readMinutes(allowances.personalFatigue),
       machine_delay_percent: readMinutes(allowances.machineDelay),
       pace_level: paceLevel,
+      speed_term: speedTerm,
     },
     phases,
     operations: rows.map(row => operationFrom(row, before.get(row.op_id))),
