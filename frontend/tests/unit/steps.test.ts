@@ -1,6 +1,6 @@
 import type { Operation, SequenceFile } from '@/lib/api'
 import { describe, expect, it } from 'vitest'
-import { addStep, allowanceText, ambiguousSteps, buildContent, isAmbiguous, isCoded, setCodesAnswer, minutesCell, moveStep, nextOpId, nextStep, plainNumber, readMinutes, readPredecessors, removeStep, setField, showExact, showMinutes, toRows, usedIds } from '@/lib/steps'
+import { addStep, allowanceText, ambiguousSteps, buildContent, isAmbiguous, isCoded, setCodesAnswer, minutesCell, moveStep, nextOpId, nextStep, plainNumber, readMinutes, readPredecessors, removeStep, setField, sewingOf, showExact, showMinutes, toRows, usedIds } from '@/lib/steps'
 
 function op(op_id: string, step: number, extra: Partial<Operation> = {}): Operation {
   return {
@@ -33,7 +33,7 @@ const names = (key: string) => `name of ${key}`
 describe('new steps take the next free id and number, by the format examples\' tens', () => {
   it('after S10 and S20 comes S30, step 30', () => {
     const rows = toRows([op('S10', 10), op('S20', 20)])
-    expect(addStep(rows, usedIds([op('S10', 10), op('S20', 20)])).at(-1)).toEqual({ op_id: 'S30', step: 30, operation: '', phase: '', kind: '', predecessors: '', basic: '', machineRun: '', timeBasis: 'per_piece', method: 'typed', codes: '', tmu: '' })
+    expect(addStep(rows, usedIds([op('S10', 10), op('S20', 20)])).at(-1)).toEqual({ op_id: 'S30', step: 30, operation: '', phase: '', kind: '', predecessors: '', basic: '', machineRun: '', timeBasis: 'per_piece', method: 'typed', codes: '', tmu: '', rpm: '', density: '', lengthUnit: '' })
   })
 
   it('an id a step of the version opened had is not given to a new step after it is removed', () => {
@@ -171,7 +171,7 @@ describe('stored minutes written out and shown', () => {
   })
 
   it.each([1e-7, 0.25])('an untouched step with %s minutes keeps them and how they were made', (value) => {
-    const timed = op('S10', 10, { method: 'GSD', source: 'derived', tmu: 833, basic_time_min: value })
+    const timed = op('S10', 10, { method: 'timed', source: 'measured', tmu: 833, basic_time_min: value })
     const source = opened([timed])
     expect(buildContent(source, toRows([timed]), 'x', names).operations[0]).toEqual(timed)
   })
@@ -218,7 +218,7 @@ describe('the content saved as the next version', () => {
   })
 
   it('a retyped minute is entered by hand from then on; an unchanged one keeps how it was made', () => {
-    const timed = op('S10', 10, { method: 'GSD', source: 'derived', tmu: 833, elements: 14, checked: false, machine_run_min: 0 })
+    const timed = op('S10', 10, { method: 'timed', source: 'measured', tmu: 833, elements: 14, checked: false, machine_run_min: 0 })
     const source = opened([timed])
     const same = buildContent(source, setField(toRows([timed]), 'S10', 'basic', '0.20'), 'x', names)
     expect(same.operations[0]).toEqual(timed)
@@ -281,14 +281,14 @@ describe('a step timed by a time system', () => {
     basic_min: basic,
   })
 
-  it('is one of the four systems with codes, by its whole name', () => {
-    expect(['MTM-1', 'MTM-SD', 'MTM-MEK', 'MTM-2'].every(isCoded)).toBe(true)
-    expect(['typed', 'timed', 'GSD', 'MODAPTS', 'BasicMOST', 'MTM', 'mtm-sd', ''].some(isCoded)).toBe(false)
+  it('is one of the five systems with codes, by its whole name', () => {
+    expect(['MTM-1', 'MTM-SD', 'MTM-MEK', 'MTM-2', 'GSD'].every(isCoded)).toBe(true)
+    expect(['typed', 'timed', 'gsd', 'MODAPTS', 'BasicMOST', 'MTM', 'mtm-sd', ''].some(isCoded)).toBe(false)
   })
 
   it('opens with its codes, its stored TMU and its basic minutes', () => {
     expect(toRows([coded])[0]).toMatchObject({ method: 'MTM-SD', codes: '2×KA KB', tmu: '311', basic: '0.1866' })
-    expect(toRows([op('S20', 20, { tmu: 833, method: 'GSD' })])[0]!.tmu).toBe('')
+    expect(toRows([op('S20', 20, { tmu: 833, method: 'MODAPTS' })])[0]!.tmu).toBe('')
   })
 
   it('takes its figures from the backend\'s answer, and none when its codes were refused', () => {
@@ -329,5 +329,34 @@ describe('a step timed by a time system', () => {
 
   it('keeps the pace level opened when none is picked', () => {
     expect(buildContent(opened([coded]), toRows([coded]), 'Same', names).settings.pace_level).toBe('MTM100')
+  })
+})
+
+// A GSD step's sewing inputs (SPEC S3): read from the file, typed, and sent only on a GSD step.
+describe('a GSD step\'s sewing inputs', () => {
+  const sewn = op('S10', 10, { method: 'GSD', codes: 'S4MA', sewing: { rpm: 2000, stitches_per_length: 15, length_unit: 'in' }, tmu: 77.6, basic_time_min: 0.04656, checked: true, source: 'table' })
+
+  it('open as typed text and go back unchanged', () => {
+    expect(toRows([sewn])[0]).toMatchObject({ rpm: '2000', density: '15', lengthUnit: 'in' })
+    expect(buildContent(opened([sewn]), toRows([sewn]), 'x', names).operations[0]!.sewing).toEqual(sewn.sewing)
+  })
+
+  it('send a comma as a decimal, leave a blank out for the backend to name, and none when all are blank', () => {
+    const rows = setField(setField(toRows([sewn]), 'S10', 'density', '15,5'), 'S10', 'lengthUnit', '')
+    expect(sewingOf(rows[0]!)).toEqual({ rpm: 2000, stitches_per_length: 15.5 })
+    const blank = setField(setField(rows, 'S10', 'rpm', ''), 'S10', 'density', ' ')
+    expect(sewingOf(blank[0]!)).toBeNull()
+    expect(buildContent(opened([sewn]), blank, 'x', names).operations[0]).not.toHaveProperty('sewing')
+  })
+
+  it('leave with the step when it moves off GSD', () => {
+    const moved = buildContent(opened([sewn]), setField(toRows([sewn]), 'S10', 'method', 'MTM-SD'), 'x', names).operations[0]!
+    expect(moved).not.toHaveProperty('sewing')
+    const typed = buildContent(opened([sewn]), setField(toRows([sewn]), 'S10', 'method', 'typed'), 'x', names).operations[0]!
+    expect(typed).not.toHaveProperty('sewing')
+  })
+
+  it('the speed term picked is saved with the settings', () => {
+    expect(buildContent(opened([sewn]), toRows([sewn]), 'x', names, undefined, 'MTM100', 'high_speed_factor').settings.speed_term).toBe('high_speed_factor')
   })
 })

@@ -1,17 +1,18 @@
 <script setup lang="ts">
-import type { CodedStep, Operation, VersionMinutes } from '@/lib/api'
-import type { MathText } from '@/lib/mathView'
+import type { BurstAnswer, CodedStep, Operation, VersionMinutes } from '@/lib/api'
+import type { GsdNames, MathText } from '@/lib/mathView'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import FormulaLine from '@/components/calc/FormulaLine.vue'
 import MathStep from '@/components/calc/MathStep.vue'
-import { allowanceFormulas, codeFormulas, stepFormulas, totalFormulas } from '@/lib/mathView'
+import { allowanceFormulas, burstFormulas, codeFormulas, gsdFormulas, stepFormulas, totalFormulas } from '@/lib/mathView'
 import { showExact } from '@/lib/steps'
 
 // The math behind a version's minutes (SPEC AC4): the allowances as decimals, then each step's allowance factor and
 // allowed minutes, then the total per piece. A step timed by a time system first shows its codes' TMU sum, the minutes
 // per TMU at the pace level and its basic minutes (SPEC S3), when they still give its stored figures, naming the library
-// it was saved with and the newest. Every figure is the backend's (api.minutes), shown, not worked out here.
+// it was saved with and the newest. A GSD step shows each sewing burst as named steps (MST, the speed term, the sewing
+// term, its TMU and minutes), then its totals. Every figure is the backend's (api.minutes), shown, not worked out here.
 const props = defineProps<{ answer: VersionMinutes, operations: Operation[] }>()
 
 const { t, locale } = useI18n()
@@ -39,6 +40,34 @@ const text = computed<MathText>(() => ({
   },
 }))
 
+const gsd = computed<GsdNames>(() => ({
+  stitchDensity: t('math.stitchDensity'),
+  rpm: t('math.rpm'),
+  mst: t('math.mst'),
+  stitchesPerCm: t('math.stitchesPerCm'),
+  rateOfFeed: t('math.rateOfFeed'),
+  mstPerCm: t('math.mstPerCm'),
+  speedTerm: t('math.speedTerm'),
+  lengthOf: (unit: string) => t('math.length', { unit }),
+  guideFactor: (guide: string) => t('math.guideFactor', { guide }),
+  sewingTerm: t('math.sewingTerm'),
+  startStop: t('math.startStop'),
+  stopOf: (stop: string) => t('math.stopOf', { stop }),
+  burstTmu: (code: string) => t('math.burstTmu', { code }),
+  burstMinutes: (code: string) => t('math.burstMinutes', { code }),
+}))
+
+// How a burst's speed term was found, when no formula shows it: the RPM band, or a rate of feed not above the limit.
+function speedNote(burst: BurstAnswer): string | null {
+  const speed = burst.speed
+  if (speed.mode === 'high_speed_factor')
+    return speed.above_limit ? null : t('math.feedNotAbove', { feed: exact(speed.rate_of_feed!), limit: exact(speed.feed_limit!) })
+  const shown = { rpm: exact(burst.rpm), from: exact(speed.band_from!), below: speed.band_below ? exact(speed.band_below) : '', factor: exact(speed.factor) }
+  if (speed.band_from === '0')
+    return t('math.bandBelow', shown)
+  return speed.band_below ? t('math.bandBetween', shown) : t('math.bandFrom', shown)
+}
+
 // The library a coded step was saved with, when the file names one other than the newest loaded for its system.
 function savedElsewhere(entry: CodedStep): boolean {
   const saved = entry.saved_library
@@ -50,6 +79,12 @@ function savedElsewhere(entry: CodedStep): boolean {
 // newest still gives its stored figures.
 function codesNote(entry: CodedStep): string {
   const evaluation = entry.evaluation!
+  if (entry.system === 'GSD') {
+    const note = t('math.gsdNote', { codes: entry.codes, level: level(evaluation.pace_level) })
+    return evaluation.library ? `${note} ${t('math.gsdLibrary', { ...evaluation.library })}` : note
+  }
+  if (!evaluation.library)
+    return ''
   const shown = { system: entry.system, codes: entry.codes, name: evaluation.library.name, version: evaluation.library.version, level: level(evaluation.pace_level) }
   return savedElsewhere(entry)
     ? t('math.codesNewerAgrees', { ...shown, savedName: entry.saved_library!.name, savedVersion: entry.saved_library!.version })
@@ -62,7 +97,9 @@ function codesRefusal(entry: CodedStep): string {
   const newest = entry.newest_library
   if (entry.missing.length && newest)
     return t('math.codesMissing', { system: entry.system, name: newest.name, version: newest.version, missing: entry.missing.join(', ') })
-  if (entry.evaluation)
+  if (entry.evaluation && !entry.evaluation.library)
+    return t('math.gsdDisagree')
+  if (entry.evaluation?.library)
     return t('math.codesDisagree', { system: entry.system, name: entry.evaluation.library.name, version: entry.evaluation.library.version })
   return t('math.codesRefused')
 }
@@ -95,7 +132,16 @@ const total = computed(() => totalFormulas(props.answer, text.value))
       <template v-if="coded(step.op_id)">
         <template v-if="coded(step.op_id)!.agrees && coded(step.op_id)!.evaluation">
           <p class="note" data-testid="codes-note">{{ codesNote(coded(step.op_id)!) }}</p>
-          <FormulaLine v-for="(formula, i) in codeFormulas(coded(step.op_id)!.evaluation!, text)" :key="`codes-${i}`" :formula="formula" data-codes="true" />
+          <template v-if="coded(step.op_id)!.system === 'GSD'">
+            <div v-for="(burst, b) in coded(step.op_id)!.evaluation!.bursts ?? []" :key="`burst-${b}`" data-testid="burst" :data-code="burst.code">
+              <p class="burst">{{ burst.code }}</p>
+              <p v-if="speedNote(burst)" class="note" data-testid="speed-note">{{ speedNote(burst) }}</p>
+              <FormulaLine v-for="(formula, i) in burstFormulas(burst, coded(step.op_id)!.evaluation!, text, gsd)" :key="`burst-${b}-${i}`" :formula="formula" data-codes="true" />
+            </div>
+            <FormulaLine v-for="(formula, i) in gsdFormulas(coded(step.op_id)!.evaluation!, text, gsd)" :key="`gsd-${i}`" :formula="formula" data-codes="true" data-total="true" />
+            <p v-if="coded(step.op_id)!.evaluation!.inexact" class="note" data-testid="inexact-note">{{ t('math.inexact') }}</p>
+          </template>
+          <FormulaLine v-for="(formula, i) in codeFormulas(coded(step.op_id)!.evaluation!, text)" v-else :key="`codes-${i}`" :formula="formula" data-codes="true" />
         </template>
         <template v-else>
           <p class="note" data-testid="codes-disagree">{{ codesRefusal(coded(step.op_id)!) }}</p>
@@ -128,4 +174,5 @@ const total = computed(() => totalFormulas(props.answer, text.value))
 
 <style scoped>
 .note { margin: 0 0 10px; color: var(--muted-foreground); }
+.burst { margin: 0 0 6px; font-weight: 600; }
 </style>

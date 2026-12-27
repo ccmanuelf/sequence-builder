@@ -153,7 +153,21 @@
       "MTM100": "MTM100 (100,000 TMU per hour)",
       "BSI100": "BSI 100 (2,000 TMU per minute)"
     },
-    "paceHelp": "Steps timed by a time system get their basic minutes at this level. Saving the next version works every one of them out again."
+    "paceHelp": "Steps timed by a time system get their basic minutes at this level. Saving the next version works every one of them out again.",
+    "rpm": "RPM",
+    "density": "Stitch density",
+    "lengthUnit": "Length unit",
+    "pickUnit": "Pick a unit",
+    "unitWord": {
+      "in": "Per inch, inches",
+      "cm": "Per cm, cm"
+    },
+    "speedTerm": "Speed term",
+    "speedWord": {
+      "banded_rpm": "Banded by RPM",
+      "high_speed_factor": "High-speed factor"
+    },
+    "speedHelp": "GSD sewing codes take this speed term. Saving the next version works every GSD step out again."
   },
   "allowances": {
     "heading": "Allowances",
@@ -203,7 +217,29 @@
     "codesDisagree": "This step's stored figures differ from what its codes give in the newest {system} library, {name}, version {version}, so no formula is shown for them; saving the next version works them out again.",
     "codesMissing": "The newest {system} library, {name}, version {version}, does not hold {missing}, so no formula is shown; saving the next version is refused until the newest {system} library holds {missing} again or the step's codes change.",
     "codesRefused": "This step's codes cannot be worked out now, so no formula is shown; saving the next version is refused until the reason below is fixed.",
-    "codesSavedWith": "It was saved with the library {name}, version {version}."
+    "codesSavedWith": "It was saved with the library {name}, version {version}.",
+    "stitchDensity": "Stitch density",
+    "rpm": "RPM",
+    "mst": "MST",
+    "stitchesPerCm": "Stitches per cm",
+    "rateOfFeed": "Rate of feed, cm per minute",
+    "mstPerCm": "MST per cm",
+    "speedTerm": "Speed term",
+    "length": "Length, {unit}",
+    "guideFactor": "Guide factor, {guide}",
+    "sewingTerm": "Sewing term",
+    "startStop": "Start and stop",
+    "stopOf": "Stop, {stop}",
+    "burstTmu": "TMU, {code}",
+    "burstMinutes": "Minutes, {code}",
+    "bandBelow": "{rpm} RPM is below {below} RPM: speed term {factor}, banded by RPM.",
+    "bandBetween": "{rpm} RPM is from {from} to below {below} RPM: speed term {factor}, banded by RPM.",
+    "bandFrom": "{rpm} RPM is from {from} RPM: speed term {factor}, banded by RPM.",
+    "feedNotAbove": "The rate of feed, {feed} cm per minute, is not above {limit}, so the speed term is 1.",
+    "gsdNote": "GSD codes {codes}, at {level}.",
+    "gsdLibrary": "Codes other than sewing codes are from the library {name}, version {version}.",
+    "inexact": "Some figures here have a decimal that never ends; each is shown rounded half up from its exact value: minutes to 5 places, TMU to 2, other figures to 5.",
+    "gsdDisagree": "This step's stored figures differ from what its codes give now, so no formula is shown for them; saving the next version works them out again."
   },
   "phase": {
     "domain": {
@@ -303,11 +339,20 @@
       },
       "timeSystems": {
         "title": "Steps timed by a time system",
-        "p1": "A step can be timed by MTM-1, MTM-SD, MTM-MEK or MTM-2: in \"Edit steps\", pick it under Time system and type its codes in one line, separated by spaces. 3×CODE or 3xCODE counts a code three times; a count is a whole number from 1 to 999,999.",
+        "p1": "A step can be timed by MTM-1, MTM-SD, MTM-MEK, MTM-2 or GSD: in \"Edit steps\", pick it under Time system and type its codes in one line, separated by spaces. 3×CODE or 3xCODE counts a code three times; a count is a whole number from 1 to 999,999.",
         "p2": "The app ships no time-system table. You load one, a JSON file per system, with \"Load a library file\". Each code is looked up in the newest library loaded for its system, by its whole text, never by its first letters. A code not there, blank codes or a count that is not a whole number are refused and named; no minutes are made up.",
-        "p3": "TMU are added exactly, then turned into basic minutes at the version's pace level: MTM100, 100,000 TMU per hour, or BSI 100, 2,000 TMU per minute. Every save works each coded step out again, so a new pace level recomputes them all.",
+        "p3": "TMU are added exactly, then become basic minutes at the version's pace level: MTM100, 100,000 TMU per hour, or BSI 100, 2,000 TMU per minute. Every save works each coded step out again, so a new pace level recomputes them all.",
         "exampleMtm": "Example: a library you load gives KA 5.6 TMU and KB 299.8 TMU (values made up for the example), and a step is coded \"2×KA KB\" at MTM100. TMU sum = (((2) × (5.6)) + (299.8)) = 311. Minutes per TMU = ((60) ÷ (100000)) = 0.0006. Basic minutes = ((311) × (0.0006)) = 0.1866.",
         "exampleBsi": "Example: the same step at BSI 100. TMU sum = (((2) × (5.6)) + (299.8)) = 311. Minutes per TMU = ((1) ÷ ((20) × (100))) = 0.0005. Basic minutes = ((311) × (0.0005)) = 0.1555."
+      },
+      "gsd": {
+        "title": "Sewing bursts (GSD)",
+        "p1": "A GSD step takes sewing codes: S, the length (in the step's unit, with a point), a guide and a stop, as in S8MA or S1.25MC. Guide N, L, M or H multiplies the sewing term by 1.0, 1.1, 1.2 or 1.4; stop A, B or C adds 0, 9 or 20 TMU. Library codes and counts mix in: 2×S8MA.",
+        "p2": "Give the step its RPM, stitch density and unit: per inch with inches, or per cm with cm. The unit has no default.",
+        "p3": "Per burst: MST = ((density) ÷ ((RPM) × (0.0006))); sewing term = ((MST) × (length) × (guide) × (speed term)); TMU = ((sewing term) + (17) + (stop)). The speed term, beside the pace level, is banded by RPM (1.01 below 3000, 1.03 below 5000, 1.08 below 7000, else 1.10) or the high-speed factor: when ((RPM) ÷ (stitches per cm)) is above 445, (((((4.5) − (MST per cm))²) ÷ (100)) + (1)), else 1.",
+        "exampleBanded": "Example: a step coded \"S4MA\", 15 stitches per inch, 2000 RPM, banded by RPM, at MTM100. MST = ((15) ÷ ((2000) × (0.0006))) = 12.5. The speed term is 1.01, below 3000 RPM. Sewing term = ((12.5) × (4) × (1.2) × (1.01)) = 60.6. TMU = ((60.6) + (17) + (0)) = 77.6. Basic minutes = ((77.6) × (0.0006)) = 0.04656.",
+        "exampleEdge": "Example: a step coded \"S1.25MC\", 10 stitches per inch, 5000 RPM, banded by RPM, at MTM100. MST = ((10) ÷ ((5000) × (0.0006))) = 3.33, rounded half up to two places; the sewing term uses its exact value. The speed term is 1.08, from 5000 RPM. Sewing term = ((3.33) × (1.25) × (1.2) × (1.08)) = 5.4. TMU = ((5.4) + (17) + (20)) = 42.4. Basic minutes = ((42.4) × (0.0006)) = 0.02544.",
+        "exampleFast": "Example: the first step with the high-speed factor. The rate of feed is about 338.7 cm per minute, not above 445, so the speed term is 1. Sewing term = ((12.5) × (4) × (1.2) × (1)) = 60. TMU = ((60) + (17) + (0)) = 77. Basic minutes = ((77) × (0.0006)) = 0.0462."
       }
     }
   },

@@ -127,14 +127,22 @@ def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None)
                 "newest_library": None if newest is None else {"name": newest["name"], "version": newest["version"]},
             }
             try:
-                entry["evaluation"] = codes.evaluate(op["method"], op.get("codes"), pace_level, newest)
+                entry["evaluation"] = codes.evaluate(op["method"], op.get("codes"), pace_level, newest,
+                                                     data["settings"]["speed_term"], op.get("sewing"))
             except codes.CodeError as exc:
                 entry["errors"] = exc.errors
                 entry["missing"] = exc.missing
             evaluation = entry["evaluation"]
-            entry["agrees"] = (evaluation is not None and "tmu" in op
-                               and Decimal(evaluation["tmu_sum"]) == exact(op["tmu"])
-                               and Decimal(evaluation["basic_min"]) == exact(op["basic_time_min"]))
+            if op["method"] == "GSD":
+                # A GSD figure is stored by the figure rule (app/gsd.py, stored), and the answer's text reads back as
+                # that same double.
+                entry["agrees"] = (evaluation is not None and "tmu" in op
+                                   and float(evaluation["tmu_sum"]) == op["tmu"]
+                                   and float(evaluation["basic_min"]) == op["basic_time_min"])
+            else:
+                entry["agrees"] = (evaluation is not None and "tmu" in op
+                                   and Decimal(evaluation["tmu_sum"]) == exact(op["tmu"])
+                                   and Decimal(evaluation["basic_min"]) == exact(op["basic_time_min"]))
             found[op["op_id"]] = entry
         return found
 
@@ -165,10 +173,12 @@ def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None)
     @app.post("/api/codes/evaluate")
     def evaluate_codes(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
         # The page's codes field: each code's TMU, the sum and the basic minutes, from the newest library. Nothing the
-        # page sends but the system, the codes and the pace level is read.
+        # page sends but the system, the codes, the pace level and, for a GSD step, the speed term and the step's
+        # sewing inputs is read.
         system = body.get("system")
         library = storage.newest_library(system) if system in SYSTEMS else None
-        return codes.evaluate(system, body.get("codes"), body.get("pace_level"), library)
+        return codes.evaluate(system, body.get("codes"), body.get("pace_level"), library, body.get("speed_term"),
+                              body.get("sewing"))
 
     # Mounted last, so it can't shadow a route. A missing folder stops the server at startup: build the frontend first.
     app.mount("/", StaticFiles(directory=frontend_dist, html=True), name="frontend")

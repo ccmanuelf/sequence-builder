@@ -80,24 +80,72 @@ export interface VersionMinutes {
 }
 
 // The time systems whose steps carry codes (backend/app/libraries.py, SYSTEMS).
-export const CODED_SYSTEMS = ['MTM-1', 'MTM-SD', 'MTM-MEK', 'MTM-2'] as const
+export const CODED_SYSTEMS = ['MTM-1', 'MTM-SD', 'MTM-MEK', 'MTM-2', 'GSD'] as const
 export type CodedSystem = typeof CODED_SYSTEMS[number]
 
 // The pace levels a sequence file names (format v1, settings.pace_level).
 export const PACE_LEVELS = ['MTM100', 'BSI100'] as const
 
+// The speed terms a sequence file names (format v1, settings.speed_term): banded by RPM, the default, or the
+// high-speed factor (backend/app/gsd.py).
+export const SPEED_TERMS = ['banded_rpm', 'high_speed_factor'] as const
+
+// A GSD step's length units (format v1, operation.sewing.length_unit): stitches per inch with inches, or per cm with cm.
+export const LENGTH_UNITS = ['in', 'cm'] as const
+
+// A GSD step's sewing inputs as sent: each a number when it reads as one, else the text typed, for the backend to
+// refuse; a field left blank is left out, and the backend names it.
+export interface SewingInputs { rpm?: number | string, stitches_per_length?: number | string, length_unit?: string }
+
+// A GSD sewing burst worked out by the backend (backend/app/gsd.py): every figure decimal text, exact when its
+// decimal ends, else rounded half up by the figure rule, FIGURE_RULE (the answer's `inexact` says so).
+export interface BurstAnswer {
+  code: string
+  count: number
+  length: string
+  unit: typeof LENGTH_UNITS[number]
+  guide: string
+  guide_factor: string
+  stop: string
+  stop_tmu: string
+  rpm: string
+  stitches_per_length: string
+  mst: string
+  speed: {
+    mode: typeof SPEED_TERMS[number]
+    factor: string
+    band_from?: string
+    band_below?: string | null
+    stitches_per_cm?: string
+    rate_of_feed?: string
+    feed_limit?: string
+    above_limit?: boolean
+    mst_per_cm?: string
+  }
+  sewing_term: string
+  start_stop_tmu: string
+  tmu: string
+  tmu_total: string
+  minutes: string
+}
+
 // A time-system library by its name and version.
 export interface LibraryName { name: string, version: string }
 
 // A step's codes worked out by the backend (backend/app/codes.py): every figure exact decimal text.
+// A GSD step's answer also has its sewing bursts and the speed term they took; its library is null when only sewing
+// codes were worked out.
 export interface CodesAnswer {
   system: CodedSystem
   pace_level: typeof PACE_LEVELS[number]
-  library: LibraryName
+  library: LibraryName | null
   codes: { code: string, count: number, tmu_each: string, tmu: string }[]
   tmu_sum: string
   minutes_per_tmu: string
   basic_min: string
+  speed_term?: typeof SPEED_TERMS[number] | null
+  bursts?: BurstAnswer[]
+  inexact?: boolean
 }
 
 export interface CodedStep {
@@ -169,11 +217,12 @@ export const api = {
       throw new ApiError(response.status, messagesOf(body, response.status))
     return { row: body as LibraryRow, created: response.status === 201 }
   },
-  evaluateCodes: (system: string, codes: string, paceLevel: string) =>
+  // A GSD step sends its speed term and sewing inputs too; the backend reads them only on a GSD step.
+  evaluateCodes: (system: string, codes: string, paceLevel: string, speedTerm?: string, sewing?: SewingInputs | null) =>
     call<CodesAnswer>('/api/codes/evaluate', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ system, codes, pace_level: paceLevel }),
+      body: JSON.stringify({ system, codes, pace_level: paceLevel, speed_term: speedTerm, sewing: sewing ?? null }),
     }),
   saveVersion: (key: string, content: SequenceContent, basedOnVersion: number | null) =>
     call<SequenceFile>(`/api/products/${encodeURIComponent(key)}/versions`, {

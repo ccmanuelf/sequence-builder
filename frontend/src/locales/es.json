@@ -153,7 +153,21 @@
       "MTM100": "MTM100 (100 000 TMU por hora)",
       "BSI100": "BSI 100 (2000 TMU por minuto)"
     },
-    "paceHelp": "Los pasos medidos con un sistema de tiempos obtienen sus minutos básicos en este nivel. Al guardar la siguiente versión, cada uno se calcula de nuevo."
+    "paceHelp": "Los pasos medidos con un sistema de tiempos obtienen sus minutos básicos en este nivel. Al guardar la siguiente versión, cada uno se calcula de nuevo.",
+    "rpm": "RPM",
+    "density": "Densidad de puntada",
+    "lengthUnit": "Unidad de longitud",
+    "pickUnit": "Elija una unidad",
+    "unitWord": {
+      "in": "Por pulgada, pulgadas",
+      "cm": "Por cm, cm"
+    },
+    "speedTerm": "Término de velocidad",
+    "speedWord": {
+      "banded_rpm": "Por bandas de RPM",
+      "high_speed_factor": "Factor de alta velocidad"
+    },
+    "speedHelp": "Los códigos de costura GSD usan este término de velocidad. Al guardar la siguiente versión, cada paso GSD se calcula de nuevo."
   },
   "allowances": {
     "heading": "Tolerancias",
@@ -203,7 +217,29 @@
     "codesDisagree": "Las cifras guardadas de este paso difieren de las que dan sus códigos en la biblioteca de {system} más reciente, {name}, versión {version}, así que no se muestra su fórmula; al guardar la siguiente versión se calculan de nuevo.",
     "codesMissing": "La biblioteca de {system} más reciente, {name}, versión {version}, no contiene {missing}, así que no se muestra su fórmula; se rechazará guardar la siguiente versión hasta que la biblioteca de {system} más reciente vuelva a contener {missing} o cambien los códigos del paso.",
     "codesRefused": "Los códigos de este paso no se pueden calcular ahora, así que no se muestra su fórmula; se rechazará guardar la siguiente versión hasta que se corrija el motivo que se indica abajo.",
-    "codesSavedWith": "Se guardó con la biblioteca {name}, versión {version}."
+    "codesSavedWith": "Se guardó con la biblioteca {name}, versión {version}.",
+    "stitchDensity": "Densidad de puntada",
+    "rpm": "RPM",
+    "mst": "MST",
+    "stitchesPerCm": "Puntadas por cm",
+    "rateOfFeed": "Velocidad de avance, cm por minuto",
+    "mstPerCm": "MST por cm",
+    "speedTerm": "Término de velocidad",
+    "length": "Longitud, {unit}",
+    "guideFactor": "Factor de guía, {guide}",
+    "sewingTerm": "Término de costura",
+    "startStop": "Arranque y paro",
+    "stopOf": "Paro, {stop}",
+    "burstTmu": "TMU, {code}",
+    "burstMinutes": "Minutos, {code}",
+    "bandBelow": "{rpm} RPM está por debajo de {below} RPM: término de velocidad {factor}, por bandas de RPM.",
+    "bandBetween": "{rpm} RPM está entre {from} y por debajo de {below} RPM: término de velocidad {factor}, por bandas de RPM.",
+    "bandFrom": "{rpm} RPM está desde {from} RPM: término de velocidad {factor}, por bandas de RPM.",
+    "feedNotAbove": "La velocidad de avance, {feed} cm por minuto, no pasa de {limit}, así que el término de velocidad es 1.",
+    "gsdNote": "Códigos GSD {codes}, en {level}.",
+    "gsdLibrary": "Los códigos que no son de costura son de la biblioteca {name}, versión {version}.",
+    "inexact": "Algunas cifras aquí tienen un decimal que nunca termina; cada una se muestra redondeada desde su valor exacto, con la mitad hacia arriba: los minutos a 5 decimales, los TMU a 2 y las demás cifras a 5.",
+    "gsdDisagree": "Las cifras guardadas de este paso difieren de las que dan ahora sus códigos, así que no se muestra su fórmula; al guardar la siguiente versión se calculan de nuevo."
   },
   "phase": {
     "domain": {
@@ -303,11 +339,20 @@
       },
       "timeSystems": {
         "title": "Pasos medidos con un sistema de tiempos",
-        "p1": "Un paso puede medirse con MTM-1, MTM-SD, MTM-MEK o MTM-2: en \"Editar pasos\", elíjalo en Sistema de tiempos y escriba sus códigos en una línea, separados por espacios. 3×CÓDIGO o 3xCÓDIGO cuenta un código tres veces; la cuenta es un número entero de 1 a 999 999.",
+        "p1": "Un paso puede medirse con MTM-1, MTM-SD, MTM-MEK, MTM-2 o GSD: en \"Editar pasos\", elíjalo en Sistema de tiempos y escriba sus códigos en una línea, separados por espacios. 3×CÓDIGO o 3xCÓDIGO cuenta un código tres veces; la cuenta es un número entero de 1 a 999 999.",
         "p2": "La aplicación no incluye ninguna tabla de un sistema de tiempos. Usted carga una, un archivo JSON por sistema, con \"Cargar un archivo de biblioteca\". Cada código se busca en la biblioteca más reciente cargada para su sistema, por su texto completo, nunca por sus primeras letras. Un código que no está, códigos en blanco o una cuenta que no es un número entero se rechazan y se nombran; no se inventan minutos.",
         "p3": "Los TMU se suman sin redondear y luego se convierten en minutos básicos al nivel de ritmo de la versión: MTM100, 100 000 TMU por hora, o BSI 100, 2000 TMU por minuto. Cada guardado vuelve a calcular cada paso con códigos, así que un nuevo nivel de ritmo los recalcula todos.",
         "exampleMtm": "Ejemplo: una biblioteca que usted carga da KA 5,6 TMU y KB 299,8 TMU (valores inventados para el ejemplo), y un paso lleva los códigos \"2×KA KB\" en MTM100. Suma de TMU = (((2) × (5,6)) + (299,8)) = 311. Minutos por TMU = ((60) ÷ (100000)) = 0,0006. Minutos básicos = ((311) × (0,0006)) = 0,1866.",
         "exampleBsi": "Ejemplo: el mismo paso en BSI 100. Suma de TMU = (((2) × (5,6)) + (299,8)) = 311. Minutos por TMU = ((1) ÷ ((20) × (100))) = 0,0005. Minutos básicos = ((311) × (0,0005)) = 0,1555."
+      },
+      "gsd": {
+        "title": "Ráfagas de costura (GSD)",
+        "p1": "Un paso GSD puede llevar códigos de costura: S, la longitud (en la unidad del paso, con punto), una guía y un paro, como S8MA o S1.25MC. La guía N, L, M o H multiplica el término de costura por 1,0; 1,1; 1,2 o 1,4; el paro A, B o C suma 0, 9 o 20 TMU. Se combinan con códigos de biblioteca y cuentas: 2×S8MA.",
+        "p2": "Indique la RPM del paso, su densidad de puntada y su unidad: por pulgada con pulgadas, o por cm con cm. La unidad no tiene valor inicial.",
+        "p3": "Por ráfaga: MST = ((densidad) ÷ ((RPM) × (0,0006))); término de costura = ((MST) × (longitud) × (guía) × (término de velocidad)); TMU = ((término de costura) + (17) + (paro)). El término de velocidad, junto al nivel de ritmo, va por bandas de RPM (1,01 por debajo de 3000, 1,03 por debajo de 5000, 1,08 por debajo de 7000, si no 1,10) o es el factor de alta velocidad: cuando ((RPM) ÷ (puntadas por cm)) pasa de 445, (((((4,5) − (MST por cm))²) ÷ (100)) + (1)); si no, 1.",
+        "exampleBanded": "Ejemplo: un paso con el código \"S4MA\", 15 puntadas por pulgada, 2000 RPM, por bandas de RPM, en MTM100. MST = ((15) ÷ ((2000) × (0,0006))) = 12,5. El término de velocidad es 1,01, por debajo de 3000 RPM. Término de costura = ((12,5) × (4) × (1,2) × (1,01)) = 60,6. TMU = ((60,6) + (17) + (0)) = 77,6. Minutos básicos = ((77,6) × (0,0006)) = 0,04656.",
+        "exampleEdge": "Ejemplo: un paso con el código \"S1.25MC\", 10 puntadas por pulgada, 5000 RPM, por bandas de RPM, en MTM100. MST = ((10) ÷ ((5000) × (0,0006))) = 3,33, redondeado a dos decimales con la mitad hacia arriba; el término de costura usa su valor exacto. El término de velocidad es 1,08, desde 5000 RPM. Término de costura = ((3,33) × (1,25) × (1,2) × (1,08)) = 5,4. TMU = ((5,4) + (17) + (20)) = 42,4. Minutos básicos = ((42,4) × (0,0006)) = 0,02544.",
+        "exampleFast": "Ejemplo: el primer paso con el factor de alta velocidad. La velocidad de avance es de unos 338,7 cm por minuto, no pasa de 445, así que el término de velocidad es 1. Término de costura = ((12,5) × (4) × (1,2) × (1)) = 60. TMU = ((60) + (17) + (0)) = 77. Minutos básicos = ((77) × (0,0006)) = 0,0462."
       }
     }
   },

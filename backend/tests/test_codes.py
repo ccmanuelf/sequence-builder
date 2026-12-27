@@ -164,8 +164,8 @@ def test_recompute_refuses_a_coded_step_without_codes_and_codes_on_another_metho
                           {"op_id": "S30", "method": "typed", "basic_time_min": 1,
                            "library": {"name": "Test library", "version": "1"}}), lambda _s: TEST)
     assert refused.value.errors == ["S10: no codes: a step timed by MTM-2 needs its codes",
-                                    "S20: codes are read only on a step timed by MTM-1, MTM-SD, MTM-MEK, MTM-2",
-                                    "S30: a library is named only on a step timed by MTM-1, MTM-SD, MTM-MEK, MTM-2"]
+                                    "S20: codes are read only on a step timed by MTM-1, MTM-SD, MTM-MEK, MTM-2, GSD",
+                                    "S30: a library is named only on a step timed by MTM-1, MTM-SD, MTM-MEK, MTM-2, GSD"]
 
 
 def test_a_figure_no_float_holds_exactly_is_refused_not_rounded() -> None:
@@ -183,7 +183,7 @@ def test_a_figure_no_float_holds_exactly_is_refused_not_rounded() -> None:
     (lambda d: d["codes"][0].update(tmu=100_000_000), "code APA: tmu 100000000 must be from 0 up to below 100000000"),
     (lambda d: d["codes"][0].update(tmu="10.6"), "code APA: tmu must be a number"),
     (lambda d: d["codes"][0].update(tmu=True), "code APA: tmu must be a number"),
-    (lambda d: d.update(system="MTM-3"), "system: MTM-3 is not one of MTM-1, MTM-SD, MTM-MEK, MTM-2"),
+    (lambda d: d.update(system="MTM-3"), "system: MTM-3 is not one of MTM-1, MTM-SD, MTM-MEK, MTM-2, GSD"),
     (lambda d: d["codes"][0].update(code="  "), "codes 1: code must be text, not blank, at most 64 characters"),
     (lambda d: d["codes"][0].update(code="A B"), "code A B: a code holds no space"),
     (lambda d: d["codes"][0].update(code="2xG"), "code 2xG: reads as a count and a code"),
