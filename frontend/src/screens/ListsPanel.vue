@@ -209,8 +209,9 @@ onMounted(() => {
     </ul>
     <p v-if="name === 'starter_steps'">{{ t('lists.smvRule') }} {{ t('lists.measured') }}</p>
 
-    <!-- On a narrow screen the table scrolls inside its own box, so it does not widen the page. -->
-    <div v-if="shown" class="overflow-x-auto" data-testid="list-table-box">
+    <!-- On a narrow screen the table scrolls inside its own box, so it does not widen the page. The box is relative so
+         that the hidden "Remove" header, which is positioned absolutely, is clipped by it too. -->
+    <div v-if="shown" class="relative overflow-x-auto" data-testid="list-table-box">
       <p v-if="rowCount === 0">{{ t('lists.none') }}</p>
       <table v-else class="text-left" data-testid="list-table">
         <thead>
