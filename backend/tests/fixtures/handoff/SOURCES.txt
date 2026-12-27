@@ -1,0 +1,6 @@
+Hand-off files copied byte for byte from the calculators' public repositories, each its example of the file as the
+calculator's exporter writes it (values made up there):
+
+embroidery-calculator.json            https://github.com/ccmanuelf/embroidery-calculator, examples/handoff-example.json, commit 639b5ed
+thread-consumption-calculator.json    https://github.com/ccmanuelf/thread-consumption-calculator, examples/handoff-example-order-1.json, commit 559fcba
+panel-harness-calculator.json         https://github.com/ccmanuelf/panel-harness-calculator, examples/example-handoff.json, commit 18dd704

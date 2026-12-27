@@ -33,7 +33,7 @@ const names = (key: string) => `name of ${key}`
 describe('new steps take the next free id and number, by the format examples\' tens', () => {
   it('after S10 and S20 comes S30, step 30', () => {
     const rows = toRows([op('S10', 10), op('S20', 20)])
-    expect(addStep(rows, usedIds([op('S10', 10), op('S20', 20)])).at(-1)).toEqual({ op_id: 'S30', step: 30, operation: '', phase: '', kind: '', predecessors: '', basic: '', machineRun: '', timeBasis: 'per_piece', method: 'typed', codes: '', tmu: '', mods: '', rpm: '', density: '', lengthUnit: '', machineTool: '', stitchClass: '' })
+    expect(addStep(rows, usedIds([op('S10', 10), op('S20', 20)])).at(-1)).toEqual({ op_id: 'S30', step: 30, operation: '', phase: '', kind: '', predecessors: '', basic: '', machineRun: '', timeBasis: 'per_piece', method: 'typed', codes: '', tmu: '', mods: '', rpm: '', density: '', lengthUnit: '', machineTool: '', stitchClass: '', calculator: '' })
   })
 
   it('an id a step of the version opened had is not given to a new step after it is removed', () => {

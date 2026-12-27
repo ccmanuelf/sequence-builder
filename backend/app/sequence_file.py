@@ -234,6 +234,8 @@ def _check_rules(data: dict[str, Any], found: "_Problems") -> None:
         count = (op.get("thread") or {}).get("count_per_piece")
         if isinstance(count, float):
             found.add(f"{label}: thread.count_per_piece must be a whole number written without a decimal point")
+        if (op["method"] == "calculator") != ("calculator" in op):
+            found.add(f"{label}: a step names its calculator when, and only when, its method is calculator")
         if op["phase"] not in phases:
             found.add(f"{label}: phase {_show(op['phase'])} is not in phases")
         if len(set(op["predecessors"])) != len(op["predecessors"]):
@@ -243,6 +245,9 @@ def _check_rules(data: dict[str, Any], found: "_Problems") -> None:
                 found.add(f"{label}: an operation cannot be its own predecessor")
             elif pred not in seen:
                 found.add(f"{label}: predecessor {_show(pred)} is not in this file")
+    for n, material in enumerate(data.get("materials") or [], start=1):
+        if "op_id" in material and material["op_id"] not in seen:
+            found.add(f"materials {n} ({_show(material['item'])}): step {_show(material['op_id'])} is not in this file")
     if found:
         return
     loop = _find_loop({op["op_id"]: op["predecessors"] for op in ops})

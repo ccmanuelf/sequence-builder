@@ -5,14 +5,15 @@ import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import StatusChip from '@/components/shared/StatusChip.vue'
 import { api, ApiError } from '@/lib/api'
-import { showExact, showMinutes } from '@/lib/steps'
+import { calculatorText, roundedUpForOrder, showExact, showMinutes } from '@/lib/steps'
 import MathView from '@/screens/MathView.vue'
 import StepEditor from '@/screens/StepEditor.vue'
 
 // One product: its versions, newest first, and the one picked, read only, with its file to download. A saved version
 // is never edited (SPEC AC1): the step editor opens on the version shown and saves the change as the next number,
 // based on it, and the version just saved is shown. Its allowed minutes come from the backend, worked out from the
-// stored basic minutes and allowances (SPEC AC4), and its math view is one tap away (SPEC S1).
+// stored basic minutes and allowances (SPEC AC4), and its math view is one tap away (SPEC S1). Its material list, from
+// the calculator imports, shows under its steps.
 const props = defineProps<{ productKey: string }>()
 const emit = defineEmits<{ back: [] }>()
 
@@ -181,6 +182,37 @@ onMounted(() => load())
           </tbody>
         </table>
         </div>
+        <!-- The version's material list (SPEC S7): each line from a calculator import, with the step it belongs to. -->
+        <section v-if="shown.materials?.length" aria-labelledby="materials-heading" class="mt-6" data-testid="material-list">
+          <h4 id="materials-heading" class="mb-2 text-heading-compact">{{ t('materials.heading') }}</h4>
+          <div class="relative overflow-x-auto">
+            <table class="text-left">
+              <thead>
+                <tr>
+                  <th scope="col">{{ t('materials.item') }}</th>
+                  <th scope="col" class="num">{{ t('materials.perPiece') }}</th>
+                  <th scope="col">{{ t('materials.unit') }}</th>
+                  <th scope="col">{{ t('materials.step') }}</th>
+                  <th scope="col">{{ t('materials.calculator') }}</th>
+                  <th scope="col">{{ t('materials.source') }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="(line, i) in shown.materials" :key="i" :data-material="line.item">
+                  <td>
+                    {{ line.item }}
+                    <span v-if="roundedUpForOrder(line)" class="block text-subtle-foreground" data-testid="rounded-up">{{ t('materials.roundedUp') }}</span>
+                  </td>
+                  <td class="num">{{ minutes(line.quantity_per_piece) }}</td>
+                  <td>{{ line.unit }}</td>
+                  <td>{{ line.op_id ?? t('materials.noStep') }}</td>
+                  <td>{{ calculatorText(line.calculator) }}</td>
+                  <td>{{ line.source }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
         <MathView v-if="mathOpen && minutesOf" class="mt-6" :answer="minutesOf" :operations="shown.operations" />
         </template>
       </section>

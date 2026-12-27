@@ -1,0 +1,93 @@
+{
+  "format": "sequence",
+  "format_version": 1,
+  "conventions_version": "1.3",
+  "app": "sequence-builder",
+  "app_version": "0.1.0",
+  "created_at": "2027-02-01T15:30:00Z",
+  "sequence": {
+    "key": "product-5",
+    "product_name": "Product 5",
+    "category": "Apparel",
+    "language": "en",
+    "version": 2,
+    "based_on_version": 1,
+    "status": "draft",
+    "note": "Imported from embroidery-calculator 0.1.0"
+  },
+  "settings": {
+    "settings_version": 1,
+    "pace_level": "MTM100",
+    "speed_term": "banded_rpm",
+    "allowance_form": "add-on",
+    "personal_fatigue_percent": 15,
+    "machine_delay_percent": 5,
+    "figure_name": "SAM"
+  },
+  "phases": [
+    {
+      "key": "assembly",
+      "name": "Assembly"
+    },
+    {
+      "key": "embroidery",
+      "name": "Embroidery"
+    }
+  ],
+  "operations": [
+    {
+      "op_id": "S10",
+      "step": 10,
+      "phase": "assembly",
+      "operation": "Join shoulders",
+      "kind": "machine_held",
+      "predecessors": [],
+      "method": "typed",
+      "basic_time_min": 0.25,
+      "time_basis": "per_piece",
+      "source": "entered"
+    },
+    {
+      "op_id": "S20",
+      "step": 20,
+      "phase": "embroidery",
+      "operation": "Embroider",
+      "kind": "machine_held",
+      "predecessors": [
+        "S10"
+      ],
+      "method": "calculator",
+      "basic_time_min": 2.5,
+      "time_basis": "per_piece",
+      "calculator": {
+        "name": "embroidery-calculator",
+        "version": "0.1.0"
+      },
+      "source": "derived",
+      "notes": "Embroidery, Machine 1"
+    }
+  ],
+  "materials": [
+    {
+      "item": "Needle thread: Thread item 1 (Color 1)",
+      "unit": "lb",
+      "quantity_per_piece": 0.004,
+      "source": "derived",
+      "calculator": {
+        "name": "embroidery-calculator",
+        "version": "0.1.0"
+      },
+      "op_id": "S30"
+    },
+    {
+      "item": "Backing, pre-cut sheet",
+      "unit": "each",
+      "quantity_per_piece": 1.05,
+      "source": "estimated",
+      "calculator": {
+        "name": "embroidery-calculator",
+        "version": "0.1.0"
+      }
+    }
+  ]
+}

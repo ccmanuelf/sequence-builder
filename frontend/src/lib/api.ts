@@ -51,7 +51,67 @@ export interface SequenceContent {
 export interface SequenceFile extends SequenceContent {
   created_at: string
   sequence: SequenceContent['sequence'] & { version: number, based_on_version: number | null }
+  // The version's material list (format v1, materials): each line from a calculator import, on a step or on none.
+  materials?: MaterialLine[]
 }
+
+// A calculator by its name and version, as a hand-off file names it and a step or material line keeps it.
+export interface CalculatorName { name: string, version: string }
+
+export interface MaterialLine {
+  item: string
+  unit: string
+  quantity_per_piece: number
+  source: string
+  calculator?: CalculatorName
+  op_id?: string
+}
+
+// A calculator's hand-off file as the backend reads it (backend/app/handoff.py), before anything is saved: each work
+// line's minutes per piece and each material line's quantity per piece, with the figures they came from.
+export interface HandoffWorkLine {
+  line: number
+  area: string
+  step: string
+  resource: string
+  driver: string
+  count: number
+  minutes_per_unit: number
+  minutes: number
+  source: string
+  taken: 'minutes_per_unit' | 'minutes'
+  minutes_per_piece: number
+  // Whether the minutes already hold the calculator's own allowance, so they land as the step's allowed minutes and its
+  // basic minutes are worked back (backend/app/handoff.py, HARNESS_FIGURE_IS_ALLOWED).
+  allowance_included: boolean
+}
+
+export interface HandoffMaterialLine {
+  line: number
+  item: string
+  unit: string
+  quantity: number
+  source: string
+  // The order's pieces the quantity was divided by, for a file that gives the whole order's; else null.
+  divided_by: number | null
+  quantity_per_piece: number
+}
+
+export interface HandoffRead {
+  calculator: CalculatorName
+  purpose: 'bom' | 'crp'
+  created_at: string
+  order: { name: string, quantity: number, unit: string }
+  work_lines: HandoffWorkLine[]
+  material_lines: HandoffMaterialLine[]
+  flags: string[]
+}
+
+// Where a work line lands: a new step of the kind picked, or the new minutes of a step imported from the same
+// calculator. Where a material line lands: a step of the sequence, a step this import makes, or none. Either may be
+// left out (skip); the version's note names it.
+export type WorkPlacement = { line: number, new: { kind: string } } | { line: number, replace: string } | { line: number, skip: true }
+export type MaterialPlacement = { line: number, step: string | null } | { line: number, new_step_of: number } | { line: number, skip: true }
 
 // A saved version's minutes, worked out by the backend (backend/app/allowances.py), the one place allowed minutes are
 // worked out. Every figure is exact decimal text, shown with every digit it has.
@@ -77,6 +137,9 @@ export interface VersionMinutes {
   // Each coded step's codes, worked out again against the newest library, and whether they still give the stored
   // TMU and basic minutes (backend/app/main.py, coded_steps).
   coded: Record<string, CodedStep>
+  // Each step imported from a calculator: its calculator, and whether the calculator's figure is the step's allowed
+  // minutes, its own allowance included (backend/app/main.py, version_minutes).
+  imported?: Record<string, { calculator: CalculatorName, allowance_included: boolean }>
 }
 
 // The time systems whose steps carry codes (backend/app/libraries.py, SYSTEMS).
@@ -315,6 +378,16 @@ export const api = {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ smv, kind, settings }),
+    }),
+  // A calculator's hand-off file, sent as it is: what it holds and how each line lands.
+  readHandoff: (file: Blob) => call<HandoffRead>('/api/handoff', { method: 'POST', headers: { 'content-type': 'application/json' }, body: file }),
+  // The editor's content with the file's lines placed, saved as the next version. The file's text goes too: the
+  // backend reads it again, so the minutes and quantities saved are the file's.
+  saveImport: (key: string, content: SequenceContent, basedOnVersion: number, file: string, work: WorkPlacement[], materials: MaterialPlacement[]) =>
+    call<SequenceFile>(`/api/products/${encodeURIComponent(key)}/imports`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ based_on_version: basedOnVersion, content, file, work, materials }),
     }),
   saveVersion: (key: string, content: SequenceContent, basedOnVersion: number | null) =>
     call<SequenceFile>(`/api/products/${encodeURIComponent(key)}/versions`, {

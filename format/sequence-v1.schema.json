@@ -64,6 +64,7 @@
     },
     "materials": {
       "type": "array",
+      "maxItems": 10000,
       "items": {
         "type": "object",
         "additionalProperties": false,
@@ -72,7 +73,9 @@
           "item": { "$ref": "#/$defs/text" },
           "unit": { "$ref": "#/$defs/text" },
           "quantity_per_piece": { "type": "number", "minimum": 0, "maximum": 100000 },
-          "source": { "$ref": "#/$defs/text" }
+          "source": { "$ref": "#/$defs/text" },
+          "calculator": { "$ref": "#/$defs/calculator" },
+          "op_id": { "$ref": "#/$defs/op_id" }
         }
       }
     },
@@ -80,12 +83,22 @@
   },
   "$defs": {
     "text": { "type": "string", "pattern": "\\S", "maxLength": 500 },
+    "op_id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$(?!\\n)", "maxLength": 64 },
+    "calculator": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "version"],
+      "properties": {
+        "name": { "$ref": "#/$defs/text" },
+        "version": { "$ref": "#/$defs/text" }
+      }
+    },
     "operation": {
       "type": "object",
       "additionalProperties": false,
       "required": ["op_id", "step", "phase", "operation", "kind", "predecessors", "method", "basic_time_min", "time_basis", "source"],
       "properties": {
-        "op_id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$(?!\\n)", "maxLength": 64 },
+        "op_id": { "$ref": "#/$defs/op_id" },
         "step": { "type": "integer", "minimum": 0, "maximum": 1000000 },
         "phase": { "$ref": "#/$defs/text" },
         "operation": { "$ref": "#/$defs/text" },
@@ -144,15 +157,7 @@
             "looper_thread": { "$ref": "#/$defs/text" }
           }
         },
-        "calculator": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": ["name", "version"],
-          "properties": {
-            "name": { "$ref": "#/$defs/text" },
-            "version": { "$ref": "#/$defs/text" }
-          }
-        },
+        "calculator": { "$ref": "#/$defs/calculator" },
         "source": { "enum": ["default", "entered", "table", "measured", "mapped", "derived", "estimated"] },
         "notes": { "type": "string", "maxLength": 2000 }
       }

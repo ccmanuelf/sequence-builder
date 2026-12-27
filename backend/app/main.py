@@ -10,7 +10,7 @@ from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from app import builtin_lists, codes
+from app import builtin_lists, codes, handoff
 from app.allowances import exact, minutes
 from app.libraries import SYSTEMS, LibraryError, read_library
 from app.sequence_file import MAX_FILE_BYTES, SequenceFileError, read_sequence
@@ -46,6 +46,10 @@ def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None)
     def codes_refused(_request: Any, exc: codes.CodeError) -> JSONResponse:
         return JSONResponse(status_code=422, content={"errors": exc.errors})
 
+    @app.exception_handler(handoff.HandoffError)
+    def handoff_refused(_request: Any, exc: handoff.HandoffError) -> JSONResponse:
+        return JSONResponse(status_code=422, content={"errors": exc.errors})
+
     @app.get("/api/health")
     def health() -> dict[str, str]:
         return {"status": "ok"}
@@ -71,6 +75,37 @@ def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None)
             raise HTTPException(status_code=422, detail="content.sequence.key must match the address")
         try:
             return storage.save_version(content, based_on)
+        except NotFound as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except Conflict as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @app.post("/api/handoff")
+    async def read_handoff(request: Request) -> JSONResponse:
+        # A calculator's hand-off file, as sent: what it holds and how each line lands, before anything is saved.
+        raw = await _bounded_body(request)
+        if raw is None:
+            return _too_large()
+        return JSONResponse(content=handoff.read_handoff(raw))
+
+    @app.post("/api/products/{key}/imports", status_code=201)
+    def save_import(key: str, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        # The step editor's content with a hand-off file's lines placed, saved as the next version. The file is read
+        # again here, so the minutes and quantities stored are the file's, never the page's.
+        content = body.get("content")
+        based_on = body.get("based_on_version")
+        file = body.get("file")
+        if not isinstance(content, dict) or not isinstance(content.get("sequence"), dict):
+            raise HTTPException(status_code=422, detail="content.sequence is missing")
+        if isinstance(based_on, bool) or not isinstance(based_on, int):
+            raise HTTPException(status_code=422, detail="based_on_version must be a whole number")
+        if content["sequence"].get("key") != key:
+            raise HTTPException(status_code=422, detail="content.sequence.key must match the address")
+        if not isinstance(file, str):
+            raise HTTPException(status_code=422, detail="file: the hand-off file's text is missing")
+        read = handoff.read_handoff(file)
+        try:
+            return storage.save_version(content, based_on, read, body.get("work"), body.get("materials"))
         except NotFound as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         except Conflict as exc:
@@ -112,6 +147,11 @@ def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None)
         data = read_sequence(text)
         answer = minutes(data)
         answer["coded"] = coded_steps(data)
+        # Each step imported from a calculator, for the math view: its calculator, and whether the calculator's figure
+        # is the step's allowed minutes, its own allowance included (app/handoff.py, figure_is_allowed).
+        answer["imported"] = {op["op_id"]: {"calculator": op["calculator"],
+                                            "allowance_included": handoff.figure_is_allowed(op["calculator"]["name"])}
+                              for op in data["operations"] if op["method"] == "calculator"}
         return answer
 
     def coded_steps(data: dict[str, Any]) -> dict[str, Any]:
@@ -150,20 +190,29 @@ def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None)
             found[op["op_id"]] = entry
         return found
 
-    @app.post("/api/libraries")
-    async def load_library(request: Request) -> JSONResponse:
-        # The file's bytes as sent, read up to one byte past the limit, so a large body is refused without being kept.
-        declared = request.headers.get("content-length")
-        too_large = JSONResponse(status_code=413, content={"errors": [
+    def _too_large() -> JSONResponse:
+        return JSONResponse(status_code=413, content={"errors": [
             f"file: larger than {MAX_FILE_BYTES // (1024 * 1024)} MB"]})
+
+    async def _bounded_body(request: Request) -> bytes | None:
+        """The file's bytes as sent, read up to one byte past the limit, so a large body is refused without being
+        kept; None when it is too large."""
+        declared = request.headers.get("content-length")
         if declared is not None and declared.isdigit() and int(declared) > MAX_FILE_BYTES:
-            return too_large
+            return None
         raw = bytearray()
         async for chunk in request.stream():
             raw.extend(chunk)
             if len(raw) > MAX_FILE_BYTES:
-                return too_large
-        library = read_library(bytes(raw))
+                return None
+        return bytes(raw)
+
+    @app.post("/api/libraries")
+    async def load_library(request: Request) -> JSONResponse:
+        raw = await _bounded_body(request)
+        if raw is None:
+            return _too_large()
+        library = read_library(raw)
         try:
             row, created = storage.save_library(library)
         except Conflict as exc:

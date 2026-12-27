@@ -260,7 +260,9 @@
     "modsSum": "Suma de MOD",
     "seconds": "Segundos",
     "mostModel": "Las letras de la fila corresponden al modelo {name}.",
-    "modaptsPace": "Por una regla propia de la aplicación, decidida con su propietario el 2026-12-27, el nivel de ritmo se aplica a los MOD a través de sus TMU, a 0,036 s por TMU, así que un paso MODAPTS y un paso MTM con los mismos TMU toman los mismos minutos."
+    "modaptsPace": "Por una regla propia de la aplicación, decidida con su propietario el 2026-12-27, el nivel de ritmo se aplica a los MOD a través de sus TMU, a 0,036 s por TMU, así que un paso MODAPTS y un paso MTM con los mismos TMU toman los mismos minutos.",
+    "fromCalculator": "Minutos básicos {n}, tomados de {calculator}: importados, no calculados aquí.",
+    "fromCalculatorAllowed": "Minutos permitidos {allowed}, tomados de {calculator} con su propia tolerancia incluida; los minutos básicos {basic} se calculan hacia atrás a partir de ellos: minutos permitidos ÷ factor de tolerancia."
   },
   "guide": {
     "button": "Guía",
@@ -360,6 +362,13 @@
         "p1": "Las celdas de fase, tipo de máquina y clase de puntada del editor de pasos se eligen de listas incluidas: fases por dominio, tipos de máquina genéricos y clases de puntada por su número ISO 4915. \"Escribir otro…\" acepta un valor fuera de la lista. Una entrada se guarda con su nombre en inglés. En \"Listas y pasos iniciales\" usted agrega, cambia de nombre o quita una entrada; al guardar se crea la siguiente versión de la lista y nunca se cambia una anterior. Una secuencia guardada conserva los nombres con que se guardó.",
         "p2": "La biblioteca inicial tiene pasos genéricos escritos a partir de dos estudios de muestra públicos, cada uno con el SMV del estudio, que ya incluye sus tolerancias. La fase, el tipo y, donde un estudio no nombra máquina, el tipo de máquina son estimaciones de la aplicación. \"Agregar de la biblioteca inicial\" agrega uno como paso estimado que conserva el SMV como sus minutos permitidos: sus minutos básicos se calculan a partir de él con las tolerancias de la versión. Todavía no se incluyen tiempos medidos.",
         "example": "Ejemplo: el primer estudio, Rahman, Baten, Hoque y Mahmud (2023), da 19 pasos cuyos SMV suman 6,840 minutos, como lo publica. El segundo, Aziz y Parvin (2019), da 31 pasos cuyos SMV suman 16,08 minutos; publica 16,06. Agregados con las tolerancias predeterminadas, los pasos de cada estudio conservan esas sumas como minutos permitidos."
+      },
+      "imports": {
+        "title": "Importaciones de calculadoras",
+        "p1": "\"Importar de una calculadora\", en \"Editar pasos\", lee el archivo de traspaso de las calculadoras de bordado, consumo de hilo o arneses de tablero. El archivo no nombra producto, y usted elige dónde queda cada línea: paso nuevo, minutos nuevos para un paso de esa calculadora, material en un paso o ninguno, o \"No se importa\", que la nota de la versión nombra.",
+        "p2": "Los minutos importados son de solo lectura. Una corrida nueva guarda la siguiente versión; sus materiales reemplazan los anteriores de esa calculadora donde quedan. Quitar un paso quita sus materiales.",
+        "p3": "Los minutos de bordado quedan como básicos; los de arneses incluyen su tolerancia y quedan como permitidos; hilo da libras o gramos. Los materiales por orden se dividen entre sus piezas; conos, hojas y bobinas, redondeados al alza para la orden, resultan altos por pieza. Se rechaza, nombrando la causa, un archivo con tarifa o costo, de otra calculadora o de formato posterior.",
+        "example": "Ejemplo: el archivo de ejemplo de la calculadora de bordado da 3,214339782655515 lb de hilo de bobina para una orden de 1500 piezas. Cantidad por pieza = ((3,214339782655515) ÷ (1500)) = 0,00214289318843701 lb."
       }
     }
   },
@@ -436,5 +445,52 @@
     "studyLine": "{citation}: {steps} de sus {operations} operaciones están aquí, y sus SMV publicados suman {sum} minutos; el estudio publica {printed}. Consultado el {retrieved}.",
     "smvRule": "Cada tiempo inicial es un SMV, que ya incluye sus tolerancias. Un paso agregado a una secuencia conserva su SMV como sus minutos permitidos: sus minutos básicos se calculan a partir de él con las tolerancias de la secuencia. La fase y el tipo de un paso de estudio son estimaciones.",
     "measured": "Todavía no se incluyen tiempos medidos."
+  },
+  "imports": {
+    "heading": "Importar de una calculadora",
+    "help": "Elija un archivo de traspaso que guardó la calculadora de bordado, de consumo de hilo o de arneses de tablero. El archivo no nombra ningún producto: elija dónde queda cada una de sus líneas y guarde la siguiente versión. Los minutos importados son de solo lectura.",
+    "file": "Archivo de traspaso (JSON)",
+    "refused": "El archivo no se leyó:",
+    "summary": "{name} {version}, orden {order} ({quantity} {unit}): {work} líneas de trabajo, {materials} líneas de material.",
+    "flags": "Las notas de la calculadora sobre esta corrida",
+    "workLines": "Líneas de trabajo",
+    "materialLines": "Líneas de material",
+    "everyWork": "Cada línea de trabajo queda como",
+    "everyKind": "Tipo de cada paso nuevo",
+    "everyMaterial": "Cada línea de material pertenece a",
+    "pickLands": "Elija dónde queda",
+    "newStep": "Un paso nuevo",
+    "replace": "Minutos nuevos para {id} · {operation}",
+    "landsOf": "Dónde queda {step}",
+    "kindOf": "Tipo de paso para {step}",
+    "line": "Línea",
+    "lineFrom": "({area} · {resource})",
+    "minutesPerPiece": "Minutos por pieza",
+    "source": "Origen",
+    "lands": "Queda como",
+    "belongs": "Pertenece a",
+    "belongsOf": "El paso al que pertenece {item}",
+    "pickBelongs": "Elija su paso, o ninguno",
+    "noStep": "Ningún paso",
+    "newStepOf": "Paso nuevo: {step} (línea de trabajo {n})",
+    "stepOption": "{id} · {operation}",
+    "divided": "({quantity} ÷ {pieces} piezas)",
+    "save": "Importar y guardar la versión {n}",
+    "fromCalculator": "Calculadora: {calculator}",
+    "notImported": "No se importa",
+    "allowanceIncluded": "Estos minutos ya incluyen la tolerancia propia de la calculadora: cada uno queda como los minutos permitidos del paso, y sus minutos básicos se calculan hacia atrás con las tolerancias de esta secuencia."
+  },
+  "materials": {
+    "heading": "Lista de materiales",
+    "item": "Artículo",
+    "perPiece": "Cantidad por pieza",
+    "unit": "Unidad",
+    "step": "Paso",
+    "calculator": "Calculadora",
+    "source": "Origen",
+    "noStep": "Ninguno",
+    "dropped": "Al guardar la versión {n} quedan fuera estas líneas de material, porque se quitó su paso:",
+    "droppedLine": "{item}, {quantity} {unit} por pieza (paso {step})",
+    "roundedUp": "Redondeado hacia arriba para toda la orden, así que por pieza resulta alto."
   }
 }

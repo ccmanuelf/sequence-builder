@@ -151,6 +151,7 @@ export function starterRow(step: StarterStep, opId: string, number: number, mach
     lengthUnit: '',
     machineTool: machine ? machine.en : (step.machine_type ?? ''),
     stitchClass: '',
+    calculator: '',
     origin,
   }
 }
