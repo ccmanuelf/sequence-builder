@@ -19,6 +19,11 @@ next version and deletes the study's video; its stills are kept with it. An open
 it with its marks, stills and video; nothing removes an approved study or its stills. A teardown (app/teardowns.py) is
 kept the same way, through the same code: open while its seams are marked and filled in, saved once, which saves the
 next version (or version 1 of a new product) and deletes its video, and never changed after.
+
+A parts map of the Anatomy reveal (app/anatomy.py) is kept the same way: open while its pictures are added and its parts
+set, saved once, which saves the next version (or version 1 of a new product), and never changed after; its pictures
+stay with it, in this database. A teardown's correction of one of its parts is a row of its own, never edited or
+removed. The install's settings (the AI draft's switch and the record of its notice's confirmation) are one row each.
 """
 
 import json
@@ -30,7 +35,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from app import builtin_lists, codes, handoff, libraries, samples, studies, teardowns
+from app import anatomy, builtin_lists, codes, handoff, libraries, samples, studies, teardowns
 from app.sequence_file import SequenceFileError, read_sequence, write_sequence
 
 SCHEMA = """
@@ -163,6 +168,62 @@ BEGIN SELECT RAISE(ABORT, 'the stills of a saved teardown are never changed'); E
 CREATE TRIGGER IF NOT EXISTS teardown_still_is_kept_once_saved_on_delete BEFORE DELETE ON teardown_still
 WHEN (SELECT status FROM teardown WHERE id = OLD.teardown_id) IS NOT 'open'
 BEGIN SELECT RAISE(ABORT, 'the stills of a saved teardown are never removed'); END;
+CREATE TABLE IF NOT EXISTS anatomy (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    product_key TEXT NOT NULL,
+    version INTEGER,
+    product_name TEXT,
+    settings TEXT,
+    created_at TEXT NOT NULL,
+    parts TEXT NOT NULL,
+    ai_draft TEXT,
+    ai_drafted_at TEXT,
+    status TEXT NOT NULL CHECK (status IN ('open', 'saved')),
+    saved_version INTEGER,
+    saved_at TEXT,
+    CHECK ((version IS NULL) = (product_name IS NOT NULL)),
+    FOREIGN KEY (product_key, version) REFERENCES version (product_key, version)
+);
+CREATE TRIGGER IF NOT EXISTS anatomy_is_kept_once_saved BEFORE UPDATE ON anatomy
+WHEN OLD.status = 'saved'
+BEGIN SELECT RAISE(ABORT, 'a saved parts map is never edited'); END;
+CREATE TRIGGER IF NOT EXISTS saved_anatomy_is_never_removed BEFORE DELETE ON anatomy
+WHEN OLD.status = 'saved'
+BEGIN SELECT RAISE(ABORT, 'a saved parts map is never removed'); END;
+CREATE TABLE IF NOT EXISTS anatomy_picture (
+    anatomy_id INTEGER NOT NULL REFERENCES anatomy (id),
+    n INTEGER NOT NULL,
+    media TEXT NOT NULL CHECK (media IN ('image/png', 'image/jpeg')),
+    picture BLOB NOT NULL,
+    PRIMARY KEY (anatomy_id, n)
+);
+CREATE TRIGGER IF NOT EXISTS anatomy_picture_is_kept_once_saved_on_insert BEFORE INSERT ON anatomy_picture
+WHEN (SELECT status FROM anatomy WHERE id = NEW.anatomy_id) IS NOT 'open'
+BEGIN SELECT RAISE(ABORT, 'a picture is added only while its parts map is open'); END;
+CREATE TRIGGER IF NOT EXISTS anatomy_picture_is_never_changed BEFORE UPDATE ON anatomy_picture
+BEGIN SELECT RAISE(ABORT, 'a picture is never changed'); END;
+CREATE TRIGGER IF NOT EXISTS anatomy_picture_is_kept_once_saved_on_delete BEFORE DELETE ON anatomy_picture
+WHEN (SELECT status FROM anatomy WHERE id = OLD.anatomy_id) IS NOT 'open'
+BEGIN SELECT RAISE(ABORT, 'the pictures of a saved parts map are never removed'); END;
+CREATE TABLE IF NOT EXISTS anatomy_correction (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    anatomy_id INTEGER NOT NULL REFERENCES anatomy (id),
+    part INTEGER NOT NULL,
+    teardown_id INTEGER NOT NULL REFERENCES teardown (id),
+    version INTEGER NOT NULL,
+    replaced TEXT NOT NULL,
+    added TEXT NOT NULL,
+    corrected_at TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS anatomy_correction_is_never_edited BEFORE UPDATE ON anatomy_correction
+BEGIN SELECT RAISE(ABORT, 'a correction of a parts map is never edited'); END;
+CREATE TRIGGER IF NOT EXISTS anatomy_correction_is_never_removed BEFORE DELETE ON anatomy_correction
+BEGIN SELECT RAISE(ABORT, 'a correction of a parts map is never removed'); END;
+CREATE TABLE IF NOT EXISTS install_setting (
+    name TEXT PRIMARY KEY,
+    value TEXT NOT NULL,
+    changed_at TEXT NOT NULL
+);
 """
 
 # The two kinds of video capture, a Self-doc study (app/studies.py) and a teardown (app/teardowns.py), kept the same
@@ -214,6 +275,33 @@ def _keep_imported_minutes(content: dict[str, Any], base_ops: list[dict[str, Any
                           "file")
     if errors:
         raise SequenceFileError(errors)
+
+
+def correctable_parts(parts_map: dict[str, Any] | None) -> dict[int, dict[str, Any]] | None:
+    """The parts of a version's parts map that a teardown's seam may name, by number: those whose estimated steps are
+    still in the version. None when the version has no parts map."""
+    if parts_map is None:
+        return None
+    return {part["n"]: part for part in parts_map["parts"] if part["correctable"]}
+
+
+def anatomy_corrected(ops: list[dict[str, Any]], replaced: dict[int, list[str]],
+                      by_part: dict[int, list[str]]) -> list[dict[str, Any]]:
+    """The version's steps with each corrected part's estimated steps taken out. A step that named one of them as a
+    predecessor names the steps that replace it instead, so the order the user set still holds (the agent's call,
+    2026-12-27, reversible here)."""
+    swap = {op_id: by_part[part] for part, ids in replaced.items() for op_id in ids}
+    kept = []
+    for op in ops:
+        if op["op_id"] in swap:
+            continue
+        predecessors = []
+        for name in op["predecessors"]:
+            for new in swap.get(name, [name]):
+                if new not in predecessors:
+                    predecessors.append(new)
+        kept.append({**op, "predecessors": predecessors})
+    return kept
 
 
 class NotFound(LookupError):
@@ -897,39 +985,18 @@ class Storage:
                                                 for entry in json.loads(row[0])["codes"]]
             starter = {step["key"]: step for step in self._newest_list(db, builtin_lists.STARTER)["steps"]}
             machine_types = self._newest_list(db, "machine_types")["entries"]
+            parts_map = None if base is None else self._parts_map(db, found["product_key"], found["version"], base)
         return {"base": base, "settings": settings, "phases": phases, "library": library, "gsd_codes": gsd_codes,
-                "starter": starter, "machine_types": machine_types}
+                "starter": starter, "machine_types": machine_types, "parts_map": parts_map}
 
     def create_teardown(self, key: str, version: Any, product_name: Any, settings: Any) -> dict[str, Any]:
         """An open teardown with no video yet: of a saved version (`version`), or starting a new product
         (`product_name` and its `settings`, checked by the format reader as version 1 would be)."""
-        if version is not None:
-            if isinstance(version, bool) or not isinstance(version, int):
-                raise teardowns.TeardownError(["version: must be a whole number, or null for a new product"])
-            if product_name is not None or settings is not None:
-                raise teardowns.TeardownError(["a teardown of a version takes the version's name and settings"])
-        else:
-            if not isinstance(product_name, str) or not product_name.strip():
-                raise teardowns.TeardownError(["product_name: name the new product"])
-            # The new product's version 1 as the format reader would read it, with one stand-in step, so its key,
-            # name and settings are refused now, naming the field, rather than at the save.
-            probe = {**FILE_HEADER, "created_at": _now(),
-                     "sequence": {"key": key, "product_name": product_name.strip(), "status": "draft", "version": 1,
-                                  "based_on_version": None},
-                     "settings": settings, "phases": [{"key": "probe", "name": "probe"}],
-                     "operations": [{"op_id": "S10", "step": 10, "phase": "probe", "operation": "probe",
-                                     "kind": "manual", "predecessors": [], "method": "typed", "basic_time_min": 0,
-                                     "time_basis": "per_piece", "source": "entered"}]}
-            write_sequence(probe)
+        self._check_start(key, version, product_name, settings, teardowns.TeardownError)
         with self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
             try:
-                if version is not None:
-                    if db.execute("SELECT 1 FROM version WHERE product_key = ? AND version = ?",
-                                  (key, version)).fetchone() is None:
-                        raise NotFound(f"product {key!r} has no version {version}")
-                elif db.execute("SELECT 1 FROM version WHERE product_key = ?", (key,)).fetchone() is not None:
-                    raise Conflict(f"product {key!r} already exists: start the teardown from one of its versions")
+                self._check_start_in(db, key, version, "teardown")
                 cursor = db.execute(
                     "INSERT INTO teardown (product_key, version, product_name, settings, created_at, video, seams, "
                     "status) VALUES (?, ?, ?, ?, ?, NULL, '[]', 'open')",
@@ -980,8 +1047,9 @@ class Storage:
         found = self.teardown(teardown_id)
         if not 1 <= n <= len(found["seams"]):
             raise NotFound(f"teardown {teardown_id} has no seam {n}")
-        phase_keys = [phase["key"] for phase in self.teardown_context(found)["phases"]]
-        seam = teardowns.check_seam(n, body, phase_keys)
+        context = self.teardown_context(found)
+        phase_keys = [phase["key"] for phase in context["phases"]]
+        seam = teardowns.check_seam(n, body, phase_keys, correctable_parts(context["parts_map"]))
 
         def change(_db: sqlite3.Connection, current: dict[str, Any]) -> list[dict[str, Any]]:
             seams = current["seams"]
@@ -1043,10 +1111,21 @@ class Storage:
                     raise teardowns.TeardownError(refused)
                 base = context["base"]
                 ops = base["operations"] if base else []
+                # The parts map of the version, read again inside this transaction; a seam may name only a part whose
+                # estimated steps are still in the version (SPEC S6: the later teardown corrects the same map).
+                parts_map = self._parts_map(db, found["product_key"], found["version"], base) if base else None
+                parts = correctable_parts(parts_map)
+                named = [f"seam {n}: part {seam['part']} has no estimated steps left in version {found['version']} "
+                         "to correct" for n, seam in enumerate(seams, start=1)
+                         if seam.get("part") is not None and (parts is None or seam["part"] not in parts)]
+                if named:
+                    raise teardowns.TeardownError(named)
                 used = {op["op_id"] for op in ops}
                 step_no = max((op["step"] for op in ops), default=0)
                 added = []
+                by_part: dict[int, list[str]] = {}
                 for n, (seam, answer) in enumerate(zip(seams, answers, strict=True), start=1):
+                    part = seam.get("part")
                     # Each step the seam gives is numbered 10 after the one before it.
                     for step in teardowns.draft_steps(seam, answer, teardown_id, n, lang, context["machine_types"]):
                         op_id = step["op_id"]
@@ -1054,8 +1133,20 @@ class Storage:
                             op_id += "x"
                         used.add(op_id)
                         step_no += 10
+                        if part is not None:
+                            step = {**step, "notes": (f"{step['notes']}; corrects part {part} "
+                                                      f"(\"{parts[part]['name']}\") of parts map "
+                                                      f"{parts_map['anatomy_id']}")}
+                            by_part.setdefault(part, []).append(op_id)
                         added.append({**step, "op_id": op_id, "step": step_no})
                 note = f"{len(seams)} seam{'s' if len(seams) != 1 else ''} derived by teardown {teardown_id}"
+                replaced: dict[int, list[str]] = {}
+                if by_part:
+                    replaced = {part: parts[part]["correctable"] for part in by_part}
+                    ops = anatomy_corrected(ops, replaced, by_part)
+                    note += "; corrects parts " + ", ".join(f"{part} (\"{parts[part]['name']}\")"
+                                                           for part in sorted(by_part))
+                    note += f" of parts map {parts_map['anatomy_id']}"
                 if base:
                     sequence = {**base["sequence"], "status": "draft", "note": note}
                     content = {"sequence": sequence, "settings": base["settings"], "phases": base["phases"],
@@ -1069,6 +1160,12 @@ class Storage:
                                "phases": [{"key": key, "name": names[key]} for key in phases], "operations": added}
                 text = self._insert_version(db, content, found["version"], None, None, None)
                 saved = read_sequence(text)
+                for part in sorted(by_part):
+                    # The map records which part this teardown corrected, in which version, and the steps it swapped.
+                    db.execute("INSERT INTO anatomy_correction (anatomy_id, part, teardown_id, version, replaced, "
+                               "added, corrected_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                               (parts_map["anatomy_id"], part, teardown_id, saved["sequence"]["version"],
+                                json.dumps(replaced[part]), json.dumps(by_part[part]), saved["created_at"]))
                 # Each seam keeps the figures it was saved with, so a later library never changes what it shows.
                 frozen = [{**seam, "figures": answer} for seam, answer in zip(seams, answers, strict=True)]
                 db.execute("UPDATE teardown SET status = 'saved', video = NULL, seams = ?, saved_version = ?, "
@@ -1081,6 +1178,362 @@ class Storage:
                 db.execute("ROLLBACK")
                 raise
         return saved, self.teardown(teardown_id)
+
+    # The Anatomy reveal (SPEC S6, D8; app/anatomy.py). A parts map belongs to one saved version, or starts a new
+    # product, as a teardown does. While it is open its pictures are added (kept in this database, outside any folder
+    # the app serves) and its parts set; its save adds each part's picks as draft steps tagged estimated to the next
+    # version (or version 1 of the new product), and freezes the map with each part's op ids: the pictures stay, the
+    # map is never changed again (the anatomy_* triggers). A later teardown's correction of a part is a row of its
+    # own (anatomy_correction), never a change to the map.
+
+    def _anatomy_row(self, db: sqlite3.Connection, anatomy_id: int) -> dict[str, Any]:
+        row = db.execute(
+            "SELECT id, product_key, version, product_name, settings, created_at, parts, ai_draft, ai_drafted_at, "
+            "status, saved_version, saved_at FROM anatomy WHERE id = ?", (anatomy_id,)).fetchone()
+        if row is None:
+            raise NotFound(f"no parts map {anatomy_id}")
+        (id_, key, version, name, settings, created_at, parts, ai_draft, ai_drafted_at, status, saved_version,
+         saved_at) = row
+        pictures = [{"n": n, "media": media} for n, media in db.execute(
+            "SELECT n, media FROM anatomy_picture WHERE anatomy_id = ? ORDER BY n", (anatomy_id,)).fetchall()]
+        corrections = [{"part": part, "teardown_id": teardown_id, "version": version_, "replaced": json.loads(replaced),
+                        "added": json.loads(added), "corrected_at": at}
+                       for part, teardown_id, version_, replaced, added, at in db.execute(
+                           "SELECT part, teardown_id, version, replaced, added, corrected_at FROM anatomy_correction "
+                           "WHERE anatomy_id = ? ORDER BY id", (anatomy_id,)).fetchall()]
+        return {"id": id_, "product_key": key, "version": version, "product_name": name,
+                "settings": None if settings is None else json.loads(settings), "created_at": created_at,
+                "parts": json.loads(parts), "ai_draft": None if ai_draft is None else json.loads(ai_draft),
+                "ai_drafted_at": ai_drafted_at, "status": status, "saved_version": saved_version,
+                "saved_at": saved_at, "pictures": pictures, "corrections": corrections}
+
+    def anatomy(self, anatomy_id: int) -> dict[str, Any]:
+        with self._connect() as db:
+            return self._anatomy_row(db, anatomy_id)
+
+    def anatomies(self, key: str) -> list[dict[str, Any]]:
+        """The product's parts maps, newest first: those of its versions and one that starts it."""
+        with self._connect() as db:
+            ids = [row[0] for row in db.execute(
+                "SELECT id FROM anatomy WHERE product_key = ? ORDER BY id DESC", (key,)).fetchall()]
+            return [self._anatomy_row(db, anatomy_id) for anatomy_id in ids]
+
+    def new_product_anatomies(self) -> list[dict[str, Any]]:
+        """The parts maps that start a new product, newest first, open or saved."""
+        with self._connect() as db:
+            ids = [row[0] for row in db.execute(
+                "SELECT id FROM anatomy WHERE version IS NULL ORDER BY id DESC").fetchall()]
+            return [self._anatomy_row(db, anatomy_id) for anatomy_id in ids]
+
+    def _open_anatomy(self, db: sqlite3.Connection, anatomy_id: int) -> dict[str, Any]:
+        found = self._anatomy_row(db, anatomy_id)
+        if found["status"] != "open":
+            raise Conflict(f"parts map {anatomy_id} is saved: its pictures, parts and links are kept as they are")
+        return found
+
+    def _newest_library_contents(self, db: sqlite3.Connection) -> dict[str, dict[str, Any]]:
+        """The newest library loaded for each system whose entries are picks (app/anatomy.py, PICK_SYSTEMS), as
+        loaded."""
+        found = {}
+        for system in anatomy.PICK_SYSTEMS:
+            row = db.execute("SELECT content FROM library WHERE system = ? ORDER BY id DESC LIMIT 1",
+                             (system,)).fetchone()
+            if row is not None:
+                found[system] = json.loads(row[0])
+        return found
+
+    def anatomy_context(self, found: dict[str, Any]) -> dict[str, Any]:
+        """What a parts map's parts are worked out with: the teardown's own context (settings, phases, the newest
+        starter library and machine types), the steps a part may pick and each newest library as app/codes.py takes
+        it."""
+        context = self.teardown_context(found)
+        with self._connect() as db:
+            contents = self._newest_library_contents(db)
+            lookup = {system: self._newest_library(db, system) for system in contents}
+        pick_options = anatomy.options(context["starter"], contents)
+        return {**context, "options": pick_options, "by_id": {option["id"]: option for option in pick_options},
+                "lookup": lookup}
+
+    def create_anatomy(self, key: str, version: Any, product_name: Any, settings: Any) -> dict[str, Any]:
+        """An open parts map with no picture yet: of a saved version (`version`), or starting a new product
+        (`product_name` and its `settings`, checked as a teardown's are)."""
+        self._check_start(key, version, product_name, settings, anatomy.AnatomyError)
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                self._check_start_in(db, key, version, "parts map")
+                cursor = db.execute(
+                    "INSERT INTO anatomy (product_key, version, product_name, settings, created_at, parts, status) "
+                    "VALUES (?, ?, ?, ?, ?, '[]', 'open')",
+                    (key, version, None if version is not None else product_name.strip(),
+                     None if version is not None else json.dumps(settings), _now()))
+                anatomy_id = cursor.lastrowid
+                db.execute("COMMIT")
+            except BaseException:
+                db.execute("ROLLBACK")
+                raise
+        return self.anatomy(anatomy_id)
+
+    def add_picture(self, anatomy_id: int, media: str, raw: bytes) -> dict[str, Any]:
+        """Keep a checked picture as the map's next one, numbered after the highest."""
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                found = self._open_anatomy(db, anatomy_id)
+                if len(found["pictures"]) >= anatomy.MAX_PICTURES:
+                    raise Conflict(f"a parts map holds at most {anatomy.MAX_PICTURES} pictures")
+                n = max((picture["n"] for picture in found["pictures"]), default=0) + 1
+                db.execute("INSERT INTO anatomy_picture (anatomy_id, n, media, picture) VALUES (?, ?, ?, ?)",
+                           (anatomy_id, n, media, raw))
+                db.execute("COMMIT")
+            except BaseException:
+                db.execute("ROLLBACK")
+                raise
+        return self.anatomy(anatomy_id)
+
+    def picture(self, anatomy_id: int, n: int) -> tuple[str, bytes]:
+        with self._connect() as db:
+            row = db.execute("SELECT media, picture FROM anatomy_picture WHERE anatomy_id = ? AND n = ?",
+                             (anatomy_id, n)).fetchone()
+        if row is None:
+            raise NotFound(f"parts map {anatomy_id} has no picture {n}")
+        return row[0], row[1]
+
+    def _pictures(self, db: sqlite3.Connection, anatomy_id: int) -> list[tuple[int, str, bytes]]:
+        return [(n, media, raw) for n, media, raw in db.execute(
+            "SELECT n, media, picture FROM anatomy_picture WHERE anatomy_id = ? ORDER BY n", (anatomy_id,)).fetchall()]
+
+    def pictures(self, anatomy_id: int) -> list[tuple[int, str, bytes]]:
+        with self._connect() as db:
+            return self._pictures(db, anatomy_id)
+
+    def remove_picture(self, anatomy_id: int, n: int) -> dict[str, Any]:
+        """Take a picture off an open map; one a part is marked on is kept until that part moves or goes."""
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                found = self._open_anatomy(db, anatomy_id)
+                if n not in [picture["n"] for picture in found["pictures"]]:
+                    raise NotFound(f"parts map {anatomy_id} has no picture {n}")
+                using = [str(i) for i, part in enumerate(found["parts"], start=1) if part["picture"] == n]
+                if using:
+                    raise Conflict(f"picture {n} holds parts {', '.join(using)}: remove them or move them first")
+                db.execute("DELETE FROM anatomy_picture WHERE anatomy_id = ? AND n = ?", (anatomy_id, n))
+                db.execute("COMMIT")
+            except BaseException:
+                db.execute("ROLLBACK")
+                raise
+        return self.anatomy(anatomy_id)
+
+    def set_parts(self, anatomy_id: int, body: Any) -> dict[str, Any]:
+        """The map's parts as the page holds them, checked (app/anatomy.py, check_parts) and kept."""
+        found = self.anatomy(anatomy_id)
+        context = self.anatomy_context(found)
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                found = self._open_anatomy(db, anatomy_id)
+                parts = anatomy.check_parts(body, [picture["n"] for picture in found["pictures"]],
+                                            [phase["key"] for phase in context["phases"]], set(context["by_id"]),
+                                            found["ai_draft"] is not None)
+                db.execute("UPDATE anatomy SET parts = ? WHERE id = ?", (json.dumps(parts), anatomy_id))
+                db.execute("COMMIT")
+            except BaseException:
+                db.execute("ROLLBACK")
+                raise
+        return self.anatomy(anatomy_id)
+
+    def record_ai_draft(self, anatomy_id: int, parts: list[dict[str, Any]]) -> dict[str, Any]:
+        """Keep the newest AI draft beside the open map, for the user to review: it changes none of the map's parts."""
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                self._open_anatomy(db, anatomy_id)
+                db.execute("UPDATE anatomy SET ai_draft = ?, ai_drafted_at = ? WHERE id = ?",
+                           (json.dumps(parts), _now(), anatomy_id))
+                db.execute("COMMIT")
+            except BaseException:
+                db.execute("ROLLBACK")
+                raise
+        return self.anatomy(anatomy_id)
+
+    def discard_anatomy(self, anatomy_id: int) -> None:
+        """Remove an open parts map with its pictures and parts; a saved one is kept as it is."""
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                self._open_anatomy(db, anatomy_id)
+                db.execute("DELETE FROM anatomy_picture WHERE anatomy_id = ?", (anatomy_id,))
+                db.execute("DELETE FROM anatomy WHERE id = ?", (anatomy_id,))
+                db.execute("COMMIT")
+            except BaseException:
+                db.execute("ROLLBACK")
+                raise
+
+    def save_anatomy(self, anatomy_id: int, lang: Any) -> tuple[dict[str, Any], dict[str, Any]]:
+        """Save the map's picks as draft steps tagged estimated (app/anatomy.py, draft_steps): the next version of the
+        version it was started on, based on it, with a note; or version 1 of the new product it starts. Every part
+        must have its phase and at least one pick. The map is frozen with each part's op ids and figures. Returns the
+        saved file and the saved map."""
+        if lang not in ("en", "es"):
+            raise anatomy.AnatomyError(["lang: en or es"])
+        found = self.anatomy(anatomy_id)
+        context = self.anatomy_context(found)
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                found = self._open_anatomy(db, anatomy_id)
+                parts = found["parts"]
+                if not parts:
+                    raise Conflict(f"parts map {anatomy_id} has no part marked yet")
+                refused = anatomy.missing(parts)
+                answers = [anatomy.figures(part, context["settings"], context["starter"], context["lookup"],
+                                           context["by_id"]) for part in parts]
+                refused += [f"part {n}: {message}" for n, answer in enumerate(answers, start=1)
+                            for message in answer["errors"]]
+                if refused:
+                    raise anatomy.AnatomyError(refused)
+                base = context["base"]
+                ops = base["operations"] if base else []
+                used = {op["op_id"] for op in ops}
+                step_no = max((op["step"] for op in ops), default=0)
+                added = []
+                frozen = []
+                for n, (part, answer) in enumerate(zip(parts, answers, strict=True), start=1):
+                    ids = []
+                    for step in anatomy.draft_steps(part, answer, anatomy_id, n, lang, context["machine_types"]):
+                        op_id = step["op_id"]
+                        while op_id in used:
+                            op_id += "x"
+                        used.add(op_id)
+                        ids.append(op_id)
+                        step_no += 10
+                        added.append({**step, "op_id": op_id, "step": step_no})
+                    frozen.append({**part, "op_ids": ids, "figures": answer})
+                from_ai = any(part["ai"] for part in parts)
+                note = (f"Anatomy reveal {anatomy_id}: {len(parts)} part{'s' if len(parts) != 1 else ''}, "
+                        f"{len(added)} step{'s' if len(added) != 1 else ''} estimated"
+                        + ("; parts from an AI draft the user reviewed" if from_ai else ""))
+                if base:
+                    sequence = {**base["sequence"], "status": "draft", "note": note}
+                    content = {"sequence": sequence, "settings": base["settings"], "phases": base["phases"],
+                               "operations": [*ops, *added]}
+                else:
+                    names = {phase["key"]: phase[lang] for phase in context["phases"]}
+                    phases = list(dict.fromkeys(part["phase"] for part in parts))
+                    sequence = {"key": found["product_key"], "product_name": found["product_name"],
+                                "status": "draft", "note": note}
+                    content = {"sequence": sequence, "settings": context["settings"],
+                               "phases": [{"key": key, "name": names[key]} for key in phases], "operations": added}
+                text = self._insert_version(db, content, found["version"], None, None, None)
+                saved = read_sequence(text)
+                db.execute("UPDATE anatomy SET status = 'saved', parts = ?, saved_version = ?, saved_at = ? "
+                           "WHERE id = ?", (json.dumps(frozen), saved["sequence"]["version"], saved["created_at"],
+                                            anatomy_id))
+                db.execute("COMMIT")
+            except BaseException:
+                db.execute("ROLLBACK")
+                raise
+        return saved, self.anatomy(anatomy_id)
+
+    def _parts_map(self, db: sqlite3.Connection, key: str, version: int,
+                   base: dict[str, Any]) -> dict[str, Any] | None:
+        """The parts map a version carries: the saved map of that version or of the nearest version it is based on,
+        through `based_on_version`, the newest such map first. Each part names its estimated steps still in `base`
+        (the version's file), the ones a teardown may correct."""
+        chain: list[int] = []
+        at: int | None = version
+        while at is not None and at not in chain:
+            chain.append(at)
+            row = db.execute("SELECT based_on_version FROM version WHERE product_key = ? AND version = ?",
+                             (key, at)).fetchone()
+            at = None if row is None else row[0]
+        rows = db.execute("SELECT id, saved_version FROM anatomy WHERE product_key = ? AND status = 'saved'",
+                          (key,)).fetchall()
+        found = [(chain.index(saved), -anatomy_id, anatomy_id) for anatomy_id, saved in rows if saved in chain]
+        if not found:
+            return None
+        anatomy_id = min(found)[2]
+        estimated = {op["op_id"] for op in base["operations"] if op.get("source") == "estimated"}
+        parts = json.loads(db.execute("SELECT parts FROM anatomy WHERE id = ?", (anatomy_id,)).fetchone()[0])
+        return {"anatomy_id": anatomy_id,
+                "parts": [{"n": n, "name": part["name"],
+                           "correctable": [op_id for op_id in part["op_ids"] if op_id in estimated]}
+                          for n, part in enumerate(parts, start=1)]}
+
+    # Install settings: the AI draft's switch and the record of its notice's confirmation (SPEC D8, Where data goes).
+
+    def settings(self) -> dict[str, Any]:
+        with self._connect() as db:
+            rows = dict(db.execute("SELECT name, value FROM install_setting").fetchall())
+            at = dict(db.execute("SELECT name, changed_at FROM install_setting").fetchall())
+        return {"ai_draft": rows.get("ai_draft") == "on",
+                "ai_notice_confirmed_at": at.get("ai_notice") if rows.get("ai_notice") == "confirmed" else None}
+
+    def _set(self, db: sqlite3.Connection, name: str, value: str) -> None:
+        db.execute("INSERT INTO install_setting (name, value, changed_at) VALUES (?, ?, ?) "
+                   "ON CONFLICT (name) DO UPDATE SET value = excluded.value, changed_at = excluded.changed_at",
+                   (name, value, _now()))
+
+    def set_ai_draft(self, on: bool) -> dict[str, Any]:
+        """Switch the AI draft on or off. Switching it off also clears the notice's confirmation, so switched on again
+        it asks again before its first send."""
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                self._set(db, "ai_draft", "on" if on else "off")
+                if not on:
+                    self._set(db, "ai_notice", "cleared")
+                db.execute("COMMIT")
+            except BaseException:
+                db.execute("ROLLBACK")
+                raise
+        return self.settings()
+
+    def confirm_ai_notice(self) -> dict[str, Any]:
+        """Record that the page showed the AI draft's notice and the user confirmed it, with the time."""
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                if dict(db.execute("SELECT name, value FROM install_setting").fetchall()).get("ai_draft") != "on":
+                    raise Conflict("the AI draft is off on this install: its owner switches it on first")
+                self._set(db, "ai_notice", "confirmed")
+                db.execute("COMMIT")
+            except BaseException:
+                db.execute("ROLLBACK")
+                raise
+        return self.settings()
+
+    def _check_start(self, key: str, version: Any, product_name: Any, settings: Any, error: Any) -> None:
+        """A capture's start, checked before anything is kept: of a saved version (a whole number, with no name or
+        settings of its own), or starting a new product, whose key, name and settings the format reader checks as
+        version 1's would be, with one stand-in step, so a refusal names the field now rather than at the save."""
+        if version is not None:
+            if isinstance(version, bool) or not isinstance(version, int):
+                raise error(["version: must be a whole number, or null for a new product"])
+            if product_name is not None or settings is not None:
+                raise error(["a start from a version takes the version's name and settings"])
+            return
+        if not isinstance(product_name, str) or not product_name.strip():
+            raise error(["product_name: name the new product"])
+        probe = {**FILE_HEADER, "created_at": _now(),
+                 "sequence": {"key": key, "product_name": product_name.strip(), "status": "draft", "version": 1,
+                              "based_on_version": None},
+                 "settings": settings, "phases": [{"key": "probe", "name": "probe"}],
+                 "operations": [{"op_id": "S10", "step": 10, "phase": "probe", "operation": "probe",
+                                 "kind": "manual", "predecessors": [], "method": "typed", "basic_time_min": 0,
+                                 "time_basis": "per_piece", "source": "entered"}]}
+        write_sequence(probe)
+
+    @staticmethod
+    def _check_start_in(db: sqlite3.Connection, key: str, version: Any, what: str) -> None:
+        """Inside the start's transaction: the version exists, or the new product does not yet."""
+        if version is not None:
+            if db.execute("SELECT 1 FROM version WHERE product_key = ? AND version = ?",
+                          (key, version)).fetchone() is None:
+                raise NotFound(f"product {key!r} has no version {version}")
+        elif db.execute("SELECT 1 FROM version WHERE product_key = ?", (key,)).fetchone() is not None:
+            raise Conflict(f"product {key!r} already exists: start the {what} from one of its versions")
 
     @staticmethod
     def _known(name: str) -> None:

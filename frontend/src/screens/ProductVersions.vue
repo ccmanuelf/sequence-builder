@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { SequenceFile, Session, VersionMinutes, VersionRow } from '@/lib/api'
-import { IconArrowLeft, IconCircleCheck, IconDownload, IconMath, IconPencil, IconScissors, IconVideo } from '@tabler/icons-vue'
+import { IconArrowLeft, IconCircleCheck, IconDownload, IconMath, IconPencil, IconPhoto, IconScissors, IconVideo } from '@tabler/icons-vue'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import StatusChip from '@/components/shared/StatusChip.vue'
@@ -10,6 +10,7 @@ import ExportLinks from '@/screens/ExportLinks.vue'
 import MathView from '@/screens/MathView.vue'
 import StepEditor from '@/screens/StepEditor.vue'
 import StudyPanel from '@/screens/StudyPanel.vue'
+import AnatomyPanel from '@/screens/AnatomyPanel.vue'
 import TeardownPanel from '@/screens/TeardownPanel.vue'
 
 // One product: its versions, newest first, and the one picked, read only, with its file to download. A saved version
@@ -19,7 +20,8 @@ import TeardownPanel from '@/screens/TeardownPanel.vue'
 // the calculator imports, shows under its steps. It exports as CSV, XLSX and PDF beside its file (ExportLinks). A
 // draft is released from here, after a confirmation (SPEC D2): the front door then offers it, its steps unchanged. A
 // step is timed by a Self-doc study from here too (StudyPanel, SPEC S4), whose approval saves the next version, and a
-// sample's seams become draft steps by a table-mode teardown (TeardownPanel, SPEC S5), whose save does the same.
+// sample's seams become draft steps by a table-mode teardown (TeardownPanel, SPEC S5), whose save does the same, as
+// does the Anatomy reveal's parts map from product pictures (AnatomyPanel, SPEC S6).
 const props = defineProps<{ productKey: string }>()
 const emit = defineEmits<{ back: [] }>()
 
@@ -37,6 +39,7 @@ const releasing = ref(false)
 const releasedNow = ref<number | null>(null)
 const studyOpen = ref(false)
 const teardownOpen = ref(false)
+const anatomyOpen = ref(false)
 
 const next = computed(() => (versions.value[0]?.version ?? 0) + 1)
 
@@ -188,6 +191,9 @@ onMounted(() => load())
           <button v-if="!editing" type="button" class="obtn" :aria-pressed="teardownOpen" data-testid="teardown-button" @click="teardownOpen = !teardownOpen">
             <IconScissors class="ic" aria-hidden="true" />{{ t('teardown.open') }}
           </button>
+          <button v-if="!editing" type="button" class="obtn" :aria-pressed="anatomyOpen" data-testid="anatomy-button" @click="anatomyOpen = !anatomyOpen">
+            <IconPhoto class="ic" aria-hidden="true" />{{ t('anatomy.open') }}
+          </button>
           <button v-if="!editing && canRelease && !confirming" type="button" class="obtn" data-testid="release-button" @click="confirming = true">
             <IconCircleCheck class="ic" aria-hidden="true" />{{ t('products.release', { n: shown.sequence.version }) }}
           </button>
@@ -313,6 +319,14 @@ onMounted(() => load())
         />
         <TeardownPanel
           v-if="teardownOpen"
+          class="mt-6"
+          :product-key="productKey"
+          :version="shown.sequence.version"
+          :next="next"
+          @saved="(_key, version) => studySaved(version)"
+        />
+        <AnatomyPanel
+          v-if="anatomyOpen"
           class="mt-6"
           :product-key="productKey"
           :version="shown.sequence.version"

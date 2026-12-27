@@ -135,12 +135,23 @@ describe.each(Object.entries(languages))('the guide\'s teardown section, in %s',
   })
 })
 
+// The Anatomy reveal section names the buttons that start a parts map and the AI draft's button in quotes, by their own
+// labels. Its worked example, a part's starter steps worked back from their SMVs, runs through the backend in
+// backend/tests/test_guide_anatomy.py.
+describe.each(Object.entries(languages))('the guide\'s Anatomy reveal section, in %s', (_locale, messages) => {
+  it('quotes the labels the page shows', () => {
+    const section = messages.guide.sections.anatomy
+    const quoted = [section.p1, section.p2, section.p3].flatMap(text => [...text.matchAll(/"([^"]+)"/g)].map(match => match[1]))
+    expect(quoted).toEqual([messages.anatomy.open, messages.anatomy.openNew, messages.anatomy.aiDraft])
+  })
+})
+
 describe('the guide\'s sections', () => {
   it('are the same in both languages, in the same order, each with a title and at least one paragraph', () => {
     const enSections = sectionsOf(en)
     const esSections = sectionsOf(es)
     expect(Object.keys(esSections)).toEqual(Object.keys(enSections))
-    expect(Object.keys(enSections)).toEqual(['frontDoor', 'versions', 'editor', 'download', 'exports', 'allowances', 'timeSystems', 'gsd', 'mostModapts', 'lists', 'imports', 'selfDoc', 'teardown'])
+    expect(Object.keys(enSections)).toEqual(['frontDoor', 'versions', 'editor', 'download', 'exports', 'allowances', 'timeSystems', 'gsd', 'mostModapts', 'lists', 'imports', 'selfDoc', 'teardown', 'anatomy'])
     for (const id of Object.keys(enSections)) {
       expect(Object.keys(esSections[id]!), id).toEqual(Object.keys(enSections[id]!))
       expect(Object.keys(enSections[id]!).filter(key => /^p\d+$/.test(key)).length, id).toBeGreaterThan(0)

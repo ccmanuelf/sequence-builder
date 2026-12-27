@@ -21,7 +21,9 @@ import { detailsOf, formOf, GUIDES, seamsWithoutStill, STOPS, withSeamMark } fro
 // picks the handling it adds from the GSD library or the starter library. The backend works out each seam's draft
 // basic time, the GSD sewing formula plus the handling (backend/app/teardowns.py); the page shows its figures. The
 // save adds each seam as a sewing step tagged derived, followed by a step for each starter handling step it adds, to the
-// next version, or saves a new product's version 1, and deletes the video; the seams and stills stay.
+// next version, or saves a new product's version 1, and deletes the video; the seams and stills stay. Where the version
+// carries a parts map (AnatomyPanel, SPEC S6), a seam may name the part it corrects: the save replaces that part's
+// estimated steps with the seam's.
 const props = defineProps<{ productKey?: string, version?: number, next?: number }>()
 const emit = defineEmits<{ saved: [key: string, version: number] }>()
 
@@ -318,6 +320,13 @@ onMounted(() => run(async () => {
             <select :aria-label="fieldName('teardown.guide', seam.n)" v-model="forms[seam.n]!.guide" class="field" :disabled="!open">
               <option value="">{{ t('teardown.pick') }}</option>
               <option v-for="letter in GUIDES" :key="letter" :value="letter">{{ t(`teardown.guideWord.${letter}`) }}</option>
+            </select>
+          </label>
+          <label v-if="current.parts_map" class="flex max-w-full min-w-0 flex-col gap-1">
+            <span class="text-label">{{ t('teardown.part', { n: current.parts_map.anatomy_id }) }}</span>
+            <select :aria-label="fieldName('teardown.partShort', seam.n)" v-model="forms[seam.n]!.part" class="field" :disabled="!open">
+              <option value="">{{ t('teardown.noPart') }}</option>
+              <option v-for="part in current.parts_map.parts" :key="part.n" :value="String(part.n)">{{ t('teardown.partOption', { n: part.n, name: part.name }) }}</option>
             </select>
           </label>
           <label class="flex max-w-full min-w-0 flex-col gap-1">

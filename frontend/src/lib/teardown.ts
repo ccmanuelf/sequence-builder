@@ -19,6 +19,8 @@ export interface SeamForm {
   guide: string
   stop: string
   handling: HandlingPick[]
+  // The part of the version's parts map the seam corrects, by number, or blank for none.
+  part: string
 }
 
 // The marks with one more at `time`, in seconds; null when the time is not after the last mark (the backend refuses it
@@ -44,6 +46,7 @@ export function formOf(seam: TeardownSeam): SeamForm {
     guide: seam.guide ?? '',
     stop: seam.stop ?? '',
     handling: [...(seam.handling ?? [])],
+    part: seam.part === undefined ? '' : String(seam.part),
   }
 }
 
@@ -61,6 +64,8 @@ export function detailsOf(form: SeamForm): SeamDetails {
     details.rpm = readMinutes(form.rpm)
   if (form.density.trim() !== '')
     details.stitches_per_length = readMinutes(form.density)
+  if (form.part !== '')
+    details.part = Number(form.part)
   return details as unknown as SeamDetails
 }
 

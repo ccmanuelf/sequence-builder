@@ -36,6 +36,13 @@ apart keeps the seam's codes recomputable and gives each step its own allowance 
 agent, 2026-12-27, reversible here). The seam's step is tagged derived (format v1, source); every step is per piece,
 in the seam's phase, with no predecessors: the user orders the draft steps (the agent's call, 2026-12-27: the video
 gives the order seams were unpicked, not the order they are sewn).
+
+The correction of a parts map (SPEC S6, "the later teardown corrects the same map"). Where the version a teardown
+starts from carries a parts map (the Anatomy reveal's, app/anatomy.py: saved on that version or on one it is based on),
+a seam may name the part it corrects (`part`), among the parts whose estimated steps are still in the version. The save
+(app/storage.py, save_teardown) replaces those estimated steps with the seam's draft steps, notes the correction on
+each and on the version, and records it beside the map, which is never changed. A seam of a teardown whose version has
+no parts map names no part, and the save is as before.
 """
 
 from __future__ import annotations
@@ -57,7 +64,8 @@ MAX_MARK_SECONDS = 86400
 MAX_HANDLING = 100
 MAX_TEXT = 500
 PHASE_KEY = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
-SEAM_FIELDS = ("operation", "phase", "length", "rpm", "stitches_per_length", "guide", "stop", "handling")
+# "part" names the part of the version's parts map the seam corrects (SPEC S6), only where the version has one.
+SEAM_FIELDS = ("operation", "phase", "length", "rpm", "stitches_per_length", "guide", "stop", "handling", "part")
 HANDLING_FROM = ("gsd_library", "starter")
 # The starter steps a seam may add as handling: every kind but machine-sewn (app/builtin_lists.py, KINDS).
 HANDLING_KINDS = tuple(kind for kind in builtin_lists.KINDS if kind != "machine_held")
@@ -93,8 +101,10 @@ def _length_text(value: Any) -> str | None:
     return written if gsd.LENGTH.fullmatch(written) else None
 
 
-def check_seam(n: int, body: Any, phase_keys: list[str]) -> dict[str, Any]:
-    """One seam's details as the page sends them, checked; each refusal names the seam and the field."""
+def check_seam(n: int, body: Any, phase_keys: list[str],
+               parts: dict[int, dict[str, Any]] | None = None) -> dict[str, Any]:
+    """One seam's details as the page sends them, checked; each refusal names the seam and the field. `parts` are the
+    parts of the version's parts map a seam may name (app/storage.py, correctable_parts), None when it has none."""
     label = f"seam {n}"
     if not isinstance(body, dict):
         raise TeardownError([f"{label}: send its name, phase, length, RPM, stitch density, guide, stop and handling"])
@@ -149,9 +159,17 @@ def check_seam(n: int, body: Any, phase_keys: list[str]) -> dict[str, Any]:
             errors.append(f"{label}: handling {i} is a GSD library code or a starter step, picked from its list")
         else:
             picks.append({"from": pick["from"], "key": pick["key"]})
+    part = body.get("part")
+    if part is not None:
+        if parts is None:
+            errors.append(f"{label}: this teardown's version has no parts map, so a seam names no part")
+        elif isinstance(part, bool) or not isinstance(part, int) or part not in parts:
+            errors.append(f"{label}: part {show(part)} is not a part of the parts map with estimated steps left to "
+                          f"correct ({', '.join(map(str, parts)) or 'none'})")
     if errors:
         raise TeardownError(errors)
-    return {"operation": operation.strip(), "phase": phase,
+    named = {} if part is None else {"part": part}
+    return {**named, "operation": operation.strip(), "phase": phase,
             "length": {"value": length["value"], "unit": unit}, "rpm": body["rpm"],
             "stitches_per_length": body["stitches_per_length"], "guide": body["guide"], "stop": body["stop"],
             "handling": picks}
