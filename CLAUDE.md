@@ -423,7 +423,7 @@ cd ../frontend && npm run typecheck && npm test && npm run test:e2e
 `npm run test:e2e` builds the page and starts the real backend; stop your own backend first. The format files'
 checksums: `scripts/format-checksums.sh` (ALB-SAM keeps an exact copy that its tests check).
 
-CI: `.github/workflows/checks.yml` runs the commands above and the step below; the branch rule on `main` requires
+CI: `.github/workflows/checks.yml` runs the same steps, with pip in place of uv, and the step below; the branch rule on `main` requires
 the check it reports. Changing the workflow changes CI: ask the owner first.
 
 The step that fails while an owner decision is open (*Rules*). The workflow runs on `pull_request` with `types:

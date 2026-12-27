@@ -51,7 +51,8 @@ are set in `.env.example`: copy it to `.env` at the repository's root to change 
 
 `backend/requirements*.txt` are generated from the `.in` files, in `backend/`, with
 `uv pip compile requirements-dev.in --python-version 3.13 --universal --generate-hashes --exclude-newer "<two weeks ago>" -o requirements-dev.txt`
-(and the same for `requirements.in`). `DOCS-SOURCES.md` lists every direct dependency and its docs.
+(and the same for `requirements.in`). `DOCS-SOURCES.md` lists every direct dependency in `frontend/package.json` and `backend/*.in` and its docs, as
+`frontend/tests/unit/docs-sources.test.ts` checks.
 
 ## Changing the format
 

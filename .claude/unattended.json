@@ -61,7 +61,7 @@
       "Bash(rtk npm test *)",
       "Bash(npm run *)",
       "Bash(rtk npm run *)",
-      "Bash(uv venv backend/.venv)",
+      "Bash(uv venv --python 3.13 backend/.venv)",
       "Bash(uv pip install --python backend/.venv/bin/python --require-hashes -r backend/requirements-dev.txt)",
       "Bash(backend/.venv/bin/python -m pytest backend)",
       "Bash(backend/.venv/bin/python -m pytest backend *)",
