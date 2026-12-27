@@ -139,7 +139,8 @@ test('a GSD step takes its minutes from its sewing codes at the speed term picke
   await page.getByRole('button', { name: english.saveN(3) }).click()
   await expect(page.getByTestId('shown-version').getByRole('heading', { name: 'Version 3', exact: true })).toBeVisible()
   await expect(page.getByTestId('step-table').locator('[data-op="S10"] td').nth(4)).toHaveText('0.04656')
-  await page.getByRole('button', { name: english.math }).click()
+  // The math view stays open across the edit and the save, now showing version 3.
+  await expect(page.getByTestId('math-button')).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByTestId('math-view').locator('[data-step="S10"]').getByTestId('speed-note'))
     .toHaveText('2000 RPM is below 3000 RPM: speed term 1.01, banded by RPM.')
 })
