@@ -519,3 +519,62 @@ describe('a GSD step in the step editor', () => {
     expect(host.querySelectorAll('[data-testid="codes-errors"] li')).toHaveLength(0)
   })
 })
+
+// BasicMOST and MODAPTS steps (SPEC S3). The backend's answers here are the ones backend/tests/test_most_api.py
+// checks: KT-08, "A1 B0 G1 A16 B6 P1 A16", 410 TMU and 0.246 min; KT-15, "M3G1M2P2A4", 12 MOD, 43 TMU and 0.0258 min,
+// both at MTM100 on test libraries.
+describe('a BasicMOST or MODAPTS step in the step editor', () => {
+  const file: SequenceFile = {
+    ...opened,
+    settings: { settings_version: 1, pace_level: 'MTM100', speed_term: 'banded_rpm', allowance_form: 'add-on', personal_fatigue_percent: 15, machine_delay_percent: 5 },
+    operations: [
+      { op_id: 'S10', step: 10, phase: 'assembly', operation: 'Place label', kind: 'manual', predecessors: [], method: 'typed', basic_time_min: 0.25, time_basis: 'per_piece', source: 'entered' },
+      { op_id: 'S20', step: 20, phase: 'assembly', operation: 'Fold label', kind: 'manual', predecessors: [], method: 'typed', basic_time_min: 0.25, time_basis: 'per_piece', source: 'entered' },
+    ],
+  }
+
+  function backend() {
+    return vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === '/api/libraries')
+        return new Response('[]', { status: 200 })
+      if (path === '/api/codes/evaluate') {
+        const body = JSON.parse(String(init!.body))
+        if (body.system === 'BasicMOST' && body.codes === 'A1 B0 G1 A16 B6 P1 A16')
+          return new Response(JSON.stringify({ system: 'BasicMOST', pace_level: 'MTM100', library: { name: 'Test', version: '1' }, codes: [], index_sum: '41', tmu_per_index: '10', tmu_sum: '410', minutes_per_tmu: '0.0006', basic_min: '0.246' }), { status: 200 })
+        if (body.system === 'MODAPTS' && body.codes === 'M3G1M2P2A4')
+          return new Response(JSON.stringify({ system: 'MODAPTS', pace_level: 'MTM100', library: { name: 'Test', version: '1' }, codes: [], mods_sum: '12', tmu_sum: '43', minutes_per_tmu: '0.0006', basic_min: '0.0258' }), { status: 200 })
+        return new Response(JSON.stringify({ errors: ['A11: the index 11 is not on the index scale of the BasicMOST library Test 1 (0, 1, 6, 16)'] }), { status: 422 })
+      }
+      return new Response('{}', { status: 404 })
+    })
+  }
+
+  const asks = (sent: ReturnType<typeof backend>) => sent.mock.calls.filter(call => call[0] === '/api/codes/evaluate').map(call => JSON.parse(String(call[1]!.body)))
+
+  it('takes both systems from the picker, shows a BasicMOST step\'s TMU and a MODAPTS step\'s MODs, and their minutes', async () => {
+    const sent = backend()
+    const editor = await mountEditor(file, () => {}, sent)
+    mounted = editor
+    const { host } = editor
+    await pick(host, 'S10', 'method', 'BasicMOST')
+    await type(host, 'S10', 'codes', 'A1 B0 G1 A16 B6 P1 A16')
+    await pick(host, 'S20', 'method', 'MODAPTS')
+    await type(host, 'S20', 'codes', 'M3G1M2P2A4')
+    await settle()
+    expect(asks(sent).at(-1)).toEqual({ system: 'MODAPTS', codes: 'M3G1M2P2A4', pace_level: 'MTM100', speed_term: 'banded_rpm', sewing: null })
+    expect([cell(host, 'S10', 'method').textContent, cell(host, 'S10', 'tmu').textContent, cell(host, 'S10', 'basic').textContent]).toEqual(['BasicMOST', '410', '0.246'])
+    expect([cell(host, 'S20', 'method').textContent, cell(host, 'S20', 'tmu').textContent, cell(host, 'S20', 'basic').textContent]).toEqual(['MODAPTS', '12 MOD', '0.0258'])
+  })
+
+  it('names a refused row and shows no minutes for the step', async () => {
+    const sent = backend()
+    const editor = await mountEditor(file, () => {}, sent)
+    mounted = editor
+    const { host } = editor
+    await pick(host, 'S10', 'method', 'BasicMOST')
+    await type(host, 'S10', 'codes', 'A11 B0 G1 A16 B6 P1 A16')
+    await settle()
+    expect([...host.querySelectorAll('[data-testid="codes-errors"] li')].map(li => li.textContent)).toEqual(['S10: A11: the index 11 is not on the index scale of the BasicMOST library Test 1 (0, 1, 6, 16)'])
+    expect([cell(host, 'S10', 'tmu').textContent, cell(host, 'S10', 'basic').textContent]).toEqual(['', ''])
+  })
+})

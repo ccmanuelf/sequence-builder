@@ -12,7 +12,7 @@ import { Input } from '@/components/ui/input'
 import { editableColumn, numberColumn } from '@/design-system/grid-theme.js'
 import { api, ApiError, KINDS, LENGTH_UNITS, PACE_LEVELS, PHASE_LISTS, SPEED_TERMS, TIME_BASES } from '@/lib/api'
 import { SelectEditor } from '@/lib/selectEditor'
-import { addStep, allowanceText, ambiguousSteps, buildContent, EDITOR_METHODS, isAmbiguous, isCoded, isGsd, minutesCell, moveStep, removeStep, setCodesAnswer, setField, sewingOf, showExact, toRows, usedIds } from '@/lib/steps'
+import { addStep, allowanceText, ambiguousSteps, buildContent, EDITOR_METHODS, isAmbiguous, isCoded, isGsd, isModapts, minutesCell, moveStep, removeStep, setCodesAnswer, setField, sewingOf, showExact, toRows, usedIds } from '@/lib/steps'
 import LibraryPanel from '@/screens/LibraryPanel.vue'
 
 // The steps of the version opened, in the starter's grid: add, change, reorder and remove them, then save the whole
@@ -22,7 +22,8 @@ import LibraryPanel from '@/screens/LibraryPanel.vue'
 // in solo mode the one user is Admin, who may change them. A step timed by a time system (SPEC S3) carries its codes;
 // the backend works out their TMU and basic minutes, here as they are typed and again when the version is saved. A GSD
 // step also carries its RPM, stitch density and length unit, and its sewing codes take the speed term picked beside the
-// pace level (SPEC › Expectations), saved with the steps.
+// pace level (SPEC › Expectations), saved with the steps. A BasicMOST step's codes are one row of parameter letters and
+// index values; a MODAPTS step's are MODAPTS codes, and its TMU cell shows their MODs.
 const props = defineProps<{ productKey: string, opened: SequenceFile, next: number }>()
 const emit = defineEmits<{ saved: [version: number], cancel: [] }>()
 
@@ -166,13 +167,15 @@ const columns = computed<ColDef[]>(() => [
     editable: p => isCoded(p.data?.method),
     cellClassRules: { 'ds-editable': p => isCoded(p.data?.method) },
   },
-  // The backend's TMU sum for the codes; nothing typed.
+  // The backend's TMU sum for the codes, or on a MODAPTS step its MODs; nothing typed.
   {
     field: 'tmu',
     headerName: t('editor.tmu'),
     sortable: false,
     type: 'rightAligned',
-    valueFormatter: p => (p.value ? showExact(String(p.value), locale.value) : ''),
+    valueFormatter: p => (isModapts(p.data?.method)
+      ? (p.data?.mods ? t('editor.mods', { n: showExact(p.data.mods, locale.value) }) : '')
+      : (p.value ? showExact(String(p.value), locale.value) : '')),
   },
   // A GSD step's sewing inputs: RPM, stitch density and its length unit, which has no default.
   { field: 'rpm', headerName: t('editor.rpm'), sortable: false, type: 'rightAligned', ...onGsd, valueFormatter: p => minutesCell(String(p.value ?? ''), locale.value), cellEditorParams: { useFormatter: true } },

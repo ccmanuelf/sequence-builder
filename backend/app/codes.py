@@ -13,6 +13,9 @@ A GSD step's codes may also hold sewing codes (S8MA), each worked out by the GSD
 inputs and the file's speed term (app/gsd.py); its other codes are looked up in the newest GSD library. A sewing code
 on a step that is not GSD is refused, naming it, unless that system's library holds the code.
 
+A BasicMOST step's codes are one row of parameter letters and index values (app/basic_most.py); a MODAPTS step's codes
+are MODAPTS codes (app/modapts.py). Each is worked out by its own module against the newest library for its system.
+
 Every figure is exact and worked out again from its parts each time; nothing comes from the page. Codes whose TMU sum
 or basic minutes pass the file's limits (100,000,000 TMU, 10,000 minutes) are refused, naming the limit.
 """
@@ -27,7 +30,7 @@ from typing import Any
 
 from app import time_base
 from app.allowances import exact_arithmetic, text
-from app import gsd
+from app import basic_most, gsd, modapts
 from app.libraries import SYSTEMS, reads_as_count, reads_as_sewing, show
 from app.sequence_file import SequenceFileError
 
@@ -105,6 +108,8 @@ def evaluate(system: Any, codes: Any, pace_level: Any, library: Library, speed_t
         raise CodeError([f"{show(system)} is not one of {', '.join(SYSTEMS)}"])
     if pace_level not in time_base.PACE_LEVELS:
         raise CodeError([f"pace level {show(pace_level)} is not one of {', '.join(time_base.PACE_LEVELS)}"])
+    if system in ("BasicMOST", "MODAPTS"):
+        return _evaluate_most(system, codes, pace_level, library)[2]
     pairs = parse(codes)
     if system == "GSD":
         return _evaluate_gsd(pairs, pace_level, library, speed_term, sewing)[2]
@@ -134,6 +139,27 @@ def evaluate(system: Any, codes: Any, pace_level: Any, library: Library, speed_t
         "minutes_per_tmu": time_base.text(per_tmu),
         "basic_min": time_base.text(basic),
     }
+
+
+def _evaluate_most(system: str, codes: Any, pace_level: str, library: Library) -> tuple[Fraction, Fraction, dict[str, Any]]:
+    """A BasicMOST or MODAPTS step's codes, by its own module: the exact TMU and basic minutes, and the answer."""
+    if not isinstance(codes, str):
+        raise CodeError(["codes must be text"])
+    if len(codes) > MAX_CODES_TEXT:
+        raise CodeError([f"codes are longer than {MAX_CODES_TEXT} characters"])
+    try:
+        if system == "BasicMOST":
+            basic, answer = basic_most.evaluate(codes, pace_level, library)
+            tmu = Fraction(int(answer["tmu_sum"]))
+        else:
+            tmu, basic, answer = modapts.evaluate(codes, pace_level, library)
+    except basic_most.MostError as exc:
+        raise CodeError(exc.errors) from None
+    except modapts.ModaptsError as exc:
+        raise CodeError(exc.errors, exc.missing) from None
+    # A figure past the file's limits is refused, by the figure rule's value where it is rounded (app/gsd.py).
+    within_limits(gsd.rounded(tmu, "tmu"), gsd.rounded(basic, "minutes"))
+    return tmu, basic, answer
 
 
 def _evaluate_gsd(pairs: list[tuple[int, str]], pace_level: str, library: Library, speed_term: Any,
@@ -240,6 +266,8 @@ def recompute(content: dict[str, Any], library_for: Callable[[str], Library]) ->
             if method == "GSD":
                 total, exact_basic, answer = _evaluate_gsd(parse(op["codes"]), pace_level, library_for(method),
                                                            settings.get("speed_term"), op.get("sewing"))
+            elif method in ("BasicMOST", "MODAPTS"):
+                total, exact_basic, answer = _evaluate_most(method, op["codes"], pace_level, library_for(method))
             else:
                 answer = evaluate(method, op["codes"], pace_level, library_for(method))
         except CodeError as exc:

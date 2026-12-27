@@ -200,7 +200,8 @@ class Storage:
         if row is None:
             return None
         library = json.loads(row[0])
-        return {"name": library["name"], "version": library["version"], "codes": libraries.lookup(library)}
+        return {"name": library["name"], "version": library["version"], "codes": libraries.lookup(library),
+                "models": libraries.models(library), "index_scale": libraries.index_scale(library)}
 
     def newest_library(self, system: str) -> codes.Library:
         """The newest library loaded for a system, as codes.evaluate takes it, or None."""
@@ -237,7 +238,8 @@ class Storage:
         return found[0], created
 
     def libraries(self) -> list[dict[str, Any]]:
-        """Every loaded library, newest first, with its code count and whether its system's codes are looked up in it."""
+        """Every loaded library, newest first, with its code count (its models, for BasicMOST) and whether its system's
+        codes are looked up in it."""
         with self._connect() as db:
             rows = db.execute("SELECT id, system, loaded_at, content FROM library ORDER BY id DESC").fetchall()
         result, in_use = [], set()
@@ -249,7 +251,7 @@ class Storage:
                 "version": library["version"],
                 "source": library["source"],
                 "licence_holder": library["licence_holder"],
-                "code_count": len(library["codes"]),
+                "code_count": libraries.entry_count(library),
                 "loaded_at": loaded_at,
                 "in_use": system not in in_use,
             })

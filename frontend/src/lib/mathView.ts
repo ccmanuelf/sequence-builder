@@ -3,7 +3,7 @@
 // (backend/app/allowances.py): nothing is worked out on the page, so the table and the math view show one
 // calculation.
 
-import type { BurstAnswer, CodesAnswer, StepMinutes, VersionMinutes } from '@/lib/api'
+import type { BurstAnswer, CodesAnswer, MostPart, StepMinutes, VersionMinutes } from '@/lib/api'
 import type { Formula, FormulaWords, Quantity, Term } from '@/lib/formula'
 import { add, divide, givenFormula, multiply, single, subtract } from '@/lib/formula'
 import { showExact } from '@/lib/steps'
@@ -188,5 +188,58 @@ export function gsdFormulas(answer: CodesAnswer, { names, words, locale }: MathT
     givenFormula(names.tmuSum, parts.length === 1 ? parts[0]! : add(...parts), total, undefined, words),
     givenFormula(names.minutesPerTmu, perTmu(answer.pace_level), minutesPerTmu, undefined, words),
     givenFormula(names.basic, multiply(total, minutesPerTmu), exact(names.basic, answer.basic_min, locale), undefined, words),
+  ]
+}
+
+// The names a BasicMOST or MODAPTS step's math view adds, in the interface language.
+export interface MostNames {
+  indexOf: (letter: string) => string
+  indexSum: string
+  modsOf: (code: string) => string
+  modsSum: string
+  seconds: string
+}
+
+// A BasicMOST row's parts as terms: each index value, and each bracket as (its frequency) × (the parts it encloses).
+function mostTerm(parts: MostPart[], names: MostNames, locale: string): Term {
+  const terms: Term[] = parts.map((part) => {
+    if ('letter' in part)
+      return single(exact(names.indexOf(part.letter), String(part.index), locale))
+    return multiply(constant(part.frequency), mostTerm(part.parts, names, locale))
+  })
+  return terms.length === 1 ? terms[0]! : add(...terms)
+}
+
+// A BasicMOST step (backend/app/basic_most.py): its index sum, each bracket times its frequency; TMU = (index sum) ×
+// (10); the minutes per TMU at the pace level; then its basic minutes. Every figure is the backend's.
+export function mostFormulas(answer: CodesAnswer, { names, words, locale }: MathText, most: MostNames): Formula[] {
+  const total = exact(most.indexSum, answer.index_sum!, locale)
+  const tmu = exact(names.tmuSum, answer.tmu_sum, locale)
+  const minutesPerTmu = exact(names.minutesPerTmu, answer.minutes_per_tmu, locale)
+  return [
+    givenFormula(most.indexSum, mostTerm(answer.parts!, most, locale), total, undefined, words),
+    givenFormula(names.tmuSum, multiply(total, constant(Number(answer.tmu_per_index))), tmu, undefined, words),
+    givenFormula(names.minutesPerTmu, perTmu(answer.pace_level), minutesPerTmu, undefined, words),
+    givenFormula(names.basic, multiply(tmu, minutesPerTmu), exact(names.basic, answer.basic_min, locale), undefined, words),
+  ]
+}
+
+// A MODAPTS step (backend/app/modapts.py): its MODs added; their seconds at 0.129 s per MOD; its TMU, the MODs
+// times 0.129 over 0.036 s per TMU, which is how the pace level applies to MODs; the minutes per TMU at the pace level; then
+// its basic minutes. Every figure is the backend's, by the figure rule where its decimal never ends.
+export function modaptsFormulas(answer: CodesAnswer, { names, words, locale }: MathText, most: MostNames): Formula[] {
+  const q = (label: string, text: string) => exact(label, text, locale)
+  const fixed = (text: string) => q(showExact(text, locale), text)
+  const parts = answer.mods!.map(item => single(q(most.modsOf(item.code), item.mods)))
+  const mods = q(most.modsSum, answer.mods_sum!)
+  const perMod = fixed(answer.seconds_per_mod!)
+  const tmu = q(names.tmuSum, answer.tmu_sum)
+  const minutesPerTmu = q(names.minutesPerTmu, answer.minutes_per_tmu)
+  return [
+    givenFormula(most.modsSum, parts.length === 1 ? parts[0]! : add(...parts), mods, undefined, words),
+    givenFormula(most.seconds, multiply(mods, perMod), q(most.seconds, answer.seconds!), undefined, words),
+    givenFormula(names.tmuSum, multiply(mods, divide(perMod, fixed(answer.seconds_per_tmu!))), tmu, undefined, words),
+    givenFormula(names.minutesPerTmu, perTmu(answer.pace_level), minutesPerTmu, undefined, words),
+    givenFormula(names.basic, multiply(tmu, minutesPerTmu), q(names.basic, answer.basic_min), undefined, words),
   ]
 }

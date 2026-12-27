@@ -133,9 +133,9 @@ def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None)
                 entry["errors"] = exc.errors
                 entry["missing"] = exc.missing
             evaluation = entry["evaluation"]
-            if op["method"] == "GSD":
-                # A GSD figure is stored by the figure rule (app/gsd.py, stored), and the answer's text reads back as
-                # that same double.
+            if op["method"] in ("GSD", "BasicMOST", "MODAPTS"):
+                # A GSD, BasicMOST or MODAPTS figure is stored by the figure rule (app/gsd.py, stored), and the
+                # answer's text reads back as that same double.
                 entry["agrees"] = (evaluation is not None and "tmu" in op
                                    and float(evaluation["tmu_sum"]) == op["tmu"]
                                    and float(evaluation["basic_min"]) == op["basic_time_min"])

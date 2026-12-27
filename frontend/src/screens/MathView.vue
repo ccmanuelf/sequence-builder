@@ -1,18 +1,20 @@
 <script setup lang="ts">
 import type { BurstAnswer, CodedStep, Operation, VersionMinutes } from '@/lib/api'
-import type { GsdNames, MathText } from '@/lib/mathView'
+import type { GsdNames, MathText, MostNames } from '@/lib/mathView'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import FormulaLine from '@/components/calc/FormulaLine.vue'
 import MathStep from '@/components/calc/MathStep.vue'
-import { allowanceFormulas, burstFormulas, codeFormulas, gsdFormulas, stepFormulas, totalFormulas } from '@/lib/mathView'
+import { allowanceFormulas, burstFormulas, codeFormulas, gsdFormulas, modaptsFormulas, mostFormulas, stepFormulas, totalFormulas } from '@/lib/mathView'
 import { showExact } from '@/lib/steps'
 
 // The math behind a version's minutes (SPEC AC4): the allowances as decimals, then each step's allowance factor and
 // allowed minutes, then the total per piece. A step timed by a time system first shows its codes' TMU sum, the minutes
 // per TMU at the pace level and its basic minutes (SPEC S3), when they still give its stored figures, naming the library
 // it was saved with and the newest. A GSD step shows each sewing burst as named steps (MST, the speed term, the sewing
-// term, its TMU and minutes), then its totals. Every figure is the backend's (api.minutes), shown, not worked out here.
+// term, its TMU and minutes), then its totals. A BasicMOST step shows its index sum, each bracket times its frequency,
+// and its TMU, (index sum) × (10); a MODAPTS step shows its MODs, their seconds and its TMU through 0.129 s per MOD
+// and 0.036 s per TMU. Every figure is the backend's (api.minutes), shown, not worked out here.
 const props = defineProps<{ answer: VersionMinutes, operations: Operation[] }>()
 
 const { t, locale } = useI18n()
@@ -55,6 +57,14 @@ const gsd = computed<GsdNames>(() => ({
   stopOf: (stop: string) => t('math.stopOf', { stop }),
   burstTmu: (code: string) => t('math.burstTmu', { code }),
   burstMinutes: (code: string) => t('math.burstMinutes', { code }),
+}))
+
+const most = computed<MostNames>(() => ({
+  indexOf: (letter: string) => t('math.indexOf', { letter }),
+  indexSum: t('math.indexSum'),
+  modsOf: (code: string) => t('math.modsOf', { code }),
+  modsSum: t('math.modsSum'),
+  seconds: t('math.seconds'),
 }))
 
 // How a burst's speed term was found, when no formula shows it: the RPM band, or a rate of feed not above the limit.
@@ -139,6 +149,15 @@ const total = computed(() => totalFormulas(props.answer, text.value))
               <FormulaLine v-for="(formula, i) in burstFormulas(burst, coded(step.op_id)!.evaluation!, text, gsd)" :key="`burst-${b}-${i}`" :formula="formula" data-codes="true" />
             </div>
             <FormulaLine v-for="(formula, i) in gsdFormulas(coded(step.op_id)!.evaluation!, text, gsd)" :key="`gsd-${i}`" :formula="formula" data-codes="true" data-total="true" />
+            <p v-if="coded(step.op_id)!.evaluation!.inexact" class="note" data-testid="inexact-note">{{ t('math.inexact') }}</p>
+          </template>
+          <template v-else-if="coded(step.op_id)!.system === 'BasicMOST'">
+            <p class="note" data-testid="most-model">{{ t('math.mostModel', { name: coded(step.op_id)!.evaluation!.model!.name }) }}</p>
+            <FormulaLine v-for="(formula, i) in mostFormulas(coded(step.op_id)!.evaluation!, text, most)" :key="`most-${i}`" :formula="formula" data-codes="true" />
+          </template>
+          <template v-else-if="coded(step.op_id)!.system === 'MODAPTS'">
+            <FormulaLine v-for="(formula, i) in modaptsFormulas(coded(step.op_id)!.evaluation!, text, most)" :key="`modapts-${i}`" :formula="formula" data-codes="true" />
+            <p class="note" data-testid="modapts-pace">{{ t('math.modaptsPace') }}</p>
             <p v-if="coded(step.op_id)!.evaluation!.inexact" class="note" data-testid="inexact-note">{{ t('math.inexact') }}</p>
           </template>
           <FormulaLine v-for="(formula, i) in codeFormulas(coded(step.op_id)!.evaluation!, text)" v-else :key="`codes-${i}`" :formula="formula" data-codes="true" />

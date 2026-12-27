@@ -103,7 +103,7 @@ def test_the_same_name_and_version_with_other_content_is_refused(server: tuple[s
 @pytest.mark.parametrize(("raw", "words"), [
     (library("Dup", entries={"APA": 1, "APB": 2}).replace(b'"APB"', b'"APA"'), "code APA: appears more than once"),
     (library("Neg", entries={"APA": -1}), "code APA: tmu -1 must be from 0 up to below 100000000"),
-    (library("Sys", system="MTM-3"), "system: MTM-3 is not one of MTM-1, MTM-SD, MTM-MEK, MTM-2, GSD"),
+    (library("Sys", system="MTM-3"), "system: MTM-3 is not one of MTM-1, MTM-SD, MTM-MEK, MTM-2, GSD, BasicMOST, MODAPTS"),
     (b'{"system": "MTM-SD", "tmu": NaN}', "the number NaN is not allowed"),
 ])
 def test_a_library_that_breaks_a_rule_is_refused_and_not_stored(server: tuple[str, int], raw: bytes,
@@ -247,7 +247,7 @@ def test_the_math_view_names_the_library_a_step_was_saved_with_and_the_newest(se
     ({"codes": ""}, "S10: no codes: a step timed by a time system needs its codes"),
     ({"codes": "1.5×KA"}, "S10: 1.5×KA: the count 1.5 must be a whole number from 1 to 999999"),
     ({"codes": "K"}, "S10: K: not in the MTM-SD library"),
-    ({"method": "typed"}, "S10: codes are read only on a step timed by MTM-1, MTM-SD, MTM-MEK, MTM-2, GSD"),
+    ({"method": "typed"}, "S10: codes are read only on a step timed by MTM-1, MTM-SD, MTM-MEK, MTM-2, GSD, BasicMOST, MODAPTS"),
 ])
 def test_a_coded_step_the_rules_refuse_is_not_saved(server: tuple[str, int], step: dict, words: str) -> None:
     send(server, "POST", "/api/libraries", raw=library("Refuse", system="MTM-SD", entries={"KA": 5.6}))
