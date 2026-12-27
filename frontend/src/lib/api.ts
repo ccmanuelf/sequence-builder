@@ -80,7 +80,7 @@ export interface VersionMinutes {
 }
 
 // The time systems whose steps carry codes (backend/app/libraries.py, SYSTEMS).
-export const CODED_SYSTEMS = ['MTM-1', 'MTM-SD', 'MTM-MEK', 'MTM-2', 'GSD'] as const
+export const CODED_SYSTEMS = ['MTM-1', 'MTM-SD', 'MTM-MEK', 'MTM-2', 'GSD', 'BasicMOST', 'MODAPTS'] as const
 export type CodedSystem = typeof CODED_SYSTEMS[number]
 
 // The pace levels a sequence file names (format v1, settings.pace_level).
@@ -132,6 +132,10 @@ export interface BurstAnswer {
 // A time-system library by its name and version.
 export interface LibraryName { name: string, version: string }
 
+// A BasicMOST row's part as the backend reads it (backend/app/basic_most.py): a parameter letter and its index value, or
+// a bracket with its frequency, the parts it encloses, their index sum and that sum times the frequency.
+export type MostPart = { letter: string, index: number } | { frequency: number, parts: MostPart[], sum: number, total: number }
+
 // A step's codes worked out by the backend (backend/app/codes.py): every figure exact decimal text.
 // A GSD step's answer also has its sewing bursts and the speed term they took; its library is null when only sewing
 // codes were worked out.
@@ -146,6 +150,20 @@ export interface CodesAnswer {
   speed_term?: typeof SPEED_TERMS[number] | null
   bursts?: BurstAnswer[]
   inexact?: boolean
+  // A BasicMOST step's row (backend/app/basic_most.py): the model its letters fit, its parts, the index sum and the TMU
+  // per index (10).
+  model?: { name: string, letters: string[] }
+  parts?: MostPart[]
+  index_sum?: string
+  tmu_per_index?: string
+  // A MODAPTS step's codes (backend/app/modapts.py): each code's MODs, their sum, the seconds, and the TMU per MOD,
+  // from 0.129 s per MOD and 0.036 s per TMU, by the figure rule.
+  mods?: { code: string, mods: string }[]
+  mods_sum?: string
+  seconds_per_mod?: string
+  seconds?: string
+  seconds_per_tmu?: string
+  tmu_per_mod?: string
 }
 
 export interface CodedStep {
@@ -168,6 +186,7 @@ export interface LibraryRow {
   version: string
   source: string
   licence_holder: string
+  // Its codes, or for a BasicMOST library its sequence models.
   code_count: number
   loaded_at: string
   in_use: boolean

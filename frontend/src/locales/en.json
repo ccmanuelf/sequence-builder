@@ -145,7 +145,7 @@
       "GSD": "GSD"
     },
     "codes": "Codes",
-    "tmu": "TMU sum",
+    "tmu": "TMU sum or MODs",
     "codesHeading": "These steps have no minutes yet, because their codes were refused:",
     "codesUnreachable": "The codes could not be checked: the app's backend did not answer.",
     "paceLevel": "Pace level",
@@ -167,7 +167,8 @@
       "banded_rpm": "Banded by RPM",
       "high_speed_factor": "High-speed factor"
     },
-    "speedHelp": "GSD sewing codes take this speed term. Saving the next version works every GSD step out again."
+    "speedHelp": "GSD sewing codes take this speed term. Saving the next version works every GSD step out again.",
+    "mods": "{n} MOD"
   },
   "allowances": {
     "heading": "Allowances",
@@ -239,7 +240,14 @@
     "gsdNote": "GSD codes {codes}, at {level}.",
     "gsdLibrary": "Codes other than sewing codes are from the library {name}, version {version}.",
     "inexact": "Some figures here have a decimal that never ends; each is shown rounded half up from its exact value: minutes to 5 places, TMU to 2, other figures to 5.",
-    "gsdDisagree": "This step's stored figures differ from what its codes give now, so no formula is shown for them; saving the next version works them out again."
+    "gsdDisagree": "This step's stored figures differ from what its codes give now, so no formula is shown for them; saving the next version works them out again.",
+    "indexOf": "Index, {letter}",
+    "indexSum": "Index sum",
+    "modsOf": "MODs, {code}",
+    "modsSum": "MOD sum",
+    "seconds": "Seconds",
+    "mostModel": "The row's letters fit the model {name}.",
+    "modaptsPace": "By the app's own rule, decided with its owner on 2026-12-27, the pace level applies to MODs through their TMU, at 0.036 s per TMU, so a MODAPTS step and an MTM step with the same TMU take the same minutes."
   },
   "phase": {
     "domain": {
@@ -353,17 +361,24 @@
         "exampleBanded": "Example: a step coded \"S4MA\", 15 stitches per inch, 2000 RPM, banded by RPM, at MTM100. MST = ((15) ÷ ((2000) × (0.0006))) = 12.5. The speed term is 1.01, below 3000 RPM. Sewing term = ((12.5) × (4) × (1.2) × (1.01)) = 60.6. TMU = ((60.6) + (17) + (0)) = 77.6. Basic minutes = ((77.6) × (0.0006)) = 0.04656.",
         "exampleEdge": "Example: a step coded \"S1.25MC\", 10 stitches per inch, 5000 RPM, banded by RPM, at MTM100. MST = ((10) ÷ ((5000) × (0.0006))) = 3.33, rounded half up to two places; the sewing term uses its exact value. The speed term is 1.08, from 5000 RPM. Sewing term = ((3.33) × (1.25) × (1.2) × (1.08)) = 5.4. TMU = ((5.4) + (17) + (20)) = 42.4. Basic minutes = ((42.4) × (0.0006)) = 0.02544.",
         "exampleFast": "Example: the first step with the high-speed factor. The rate of feed is about 338.7 cm per minute, not above 445, so the speed term is 1. Sewing term = ((12.5) × (4) × (1.2) × (1)) = 60. TMU = ((60) + (17) + (0)) = 77. Basic minutes = ((77) × (0.0006)) = 0.0462."
+      },
+      "mostModapts": {
+        "title": "BasicMOST and MODAPTS",
+        "p1": "A BasicMOST step's codes are one row: parameter letters, each with its index value, as in A1 B0 G1. The BasicMOST library you load lists its index scale and its sequence models; an index off its scale is refused, and the row's letters, each bracket's once, must be one model's. The app writes a frequency \"( … ){'{'}4{'}'}\" right after the bracket whose contents it multiplies; a source's frequency at the row's end is entered that way, the whole row in brackets. TMU = ((index sum) × (10)).",
+        "p2": "A MODAPTS step's codes run on, with or without spaces, as in M3G1M2P2. A code's MODs are its whole number (W50 is 50), and each code must be in the MODAPTS chart you load. 1 MOD = 0.129 s. By the app's own rule, decided with its owner on 2026-12-27, the pace level applies to MODs through their TMU, at 0.036 s per TMU, as to an MTM step.",
+        "exampleMost": "Example: a BasicMOST library you load holds the model General Move, A B G A B P A, and a step is coded \"A1 B0 G1 A16 B6 P1 A16\" at MTM100. Index sum = ((1) + (0) + (1) + (16) + (6) + (1) + (16)) = 41. TMU sum = ((41) × (10)) = 410. Minutes per TMU = ((60) ÷ (100000)) = 0.0006. Basic minutes = ((410) × (0.0006)) = 0.246.",
+        "exampleModapts": "Example: a MODAPTS chart you load holds M3, G1, M2, P2 and A4, and a step is coded \"M3G1M2P2A4\" at MTM100. MOD sum = ((3) + (1) + (2) + (2) + (4)) = 12. Seconds = ((12) × (0.129)) = 1.548. TMU sum = ((12) × ((0.129) ÷ (0.036))) = 43. Minutes per TMU = ((60) ÷ (100000)) = 0.0006. Basic minutes = ((43) × (0.0006)) = 0.0258."
       }
     }
   },
   "libraries": {
     "heading": "Time-system libraries",
-    "help": "The app ships no time-system table: load one, a JSON file per system, as the README describes. A step's codes are looked up in the newest library loaded for its system.",
+    "help": "The app ships no time-system table: load one, a JSON file per system, as the README describes. A step's codes are looked up in the newest library loaded for its system. A BasicMOST library lists its index scale and its sequence models; a MODAPTS library lists its chart of codes.",
     "load": "Load a library file",
     "name": "Name",
     "version": "Version",
     "system": "System",
-    "codeCount": "Codes",
+    "codeCount": "Codes or models",
     "source": "Source",
     "use": "Use",
     "inUse": "In use",

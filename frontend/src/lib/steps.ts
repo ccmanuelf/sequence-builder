@@ -10,8 +10,9 @@ import { CODED_SYSTEMS } from '@/lib/api'
 
 // One step as the grid edits it. Predecessors, basic minutes and machine run minutes are kept as text: the stored
 // values written out (toRows), then as the user typed them. A blank machine run time means the step has none.
-// A step timed by a time system (method MTM-1, MTM-SD, MTM-MEK or MTM-2) carries its codes as typed; its TMU sum and
-// basic minutes are the backend's figures for those codes (setCodesAnswer), never typed. A GSD step also carries its
+// A step timed by a time system (method MTM-1, MTM-SD, MTM-MEK, MTM-2, GSD, BasicMOST or MODAPTS) carries its codes as
+// typed; its TMU sum (and, on a MODAPTS step, its MODs) and basic minutes are the backend's figures for those codes
+// (setCodesAnswer), never typed. A GSD step also carries its
 // sewing inputs as typed: RPM, stitch density and the length unit ('in' or 'cm', blank until the user picks one).
 export interface StepRow {
   op_id: string
@@ -26,6 +27,7 @@ export interface StepRow {
   method: string
   codes: string
   tmu: string
+  mods: string
   rpm: string
   density: string
   lengthUnit: string
@@ -40,6 +42,10 @@ export function isCoded(method: unknown): boolean {
 
 export function isGsd(method: unknown): boolean {
   return method === 'GSD'
+}
+
+export function isModapts(method: unknown): boolean {
+  return method === 'MODAPTS'
 }
 
 function sewingOfOp(op: Operation): Record<string, unknown> {
@@ -60,6 +66,8 @@ export function toRows(operations: Operation[]): StepRow[] {
     method: op.method,
     codes: typeof op.codes === 'string' ? op.codes : '',
     tmu: isCoded(op.method) && typeof op.tmu === 'number' ? plainNumber(op.tmu) : '',
+    // A MODAPTS step's MODs are not stored: they come with the backend's answer for its codes.
+    mods: '',
     ...sewingText(sewingOfOp(op)),
   }))
 }
@@ -92,7 +100,7 @@ export function sewingOf(row: StepRow): SewingInputs | null {
 // step shows no minutes, and the save sends its codes for the backend to refuse again, naming the step.
 export function setCodesAnswer(rows: StepRow[], opId: string, answer: CodesAnswer | null): StepRow[] {
   return rows.map(row => row.op_id === opId
-    ? { ...row, tmu: answer?.tmu_sum ?? '', basic: answer?.basic_min ?? '' }
+    ? { ...row, tmu: answer?.tmu_sum ?? '', mods: answer?.mods_sum ?? '', basic: answer?.basic_min ?? '' }
     : row)
 }
 
@@ -207,6 +215,7 @@ export function addStep(rows: StepRow[], used: Set<string>): StepRow[] {
     method: 'typed',
     codes: '',
     tmu: '',
+    mods: '',
     rpm: '',
     density: '',
     lengthUnit: '',
@@ -246,8 +255,10 @@ export function setField(rows: StepRow[], opId: string, field: string, value: un
     // moved off a time system keeps no TMU, and its minutes are typed from then on.
     if (field === 'basic' && isCoded(row.method))
       return row
-    if (field === 'method' && isCoded(row.method) && !isCoded(changed.method))
+    if (field === 'method' && isCoded(row.method) && !isCoded(changed.method)) {
       changed.tmu = ''
+      changed.mods = ''
+    }
     return changed
   })
 }

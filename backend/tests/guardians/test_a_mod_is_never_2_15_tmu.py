@@ -5,8 +5,8 @@ reasonable and is easy to write into a time base, a library or the guide, so thi
 (the backend, the page with its language files and the User Guide's text, and the format files) for the number 2.15,
 written with a point or a comma, trailing zeros included.
 
-What to use instead: the time base in app/time_base.py, which holds TMU, minutes and the pace levels from their
-sources, and no MOD figure until the piece that adds MODAPTS names its source.
+What to use instead: app/modapts.py, which holds 0.129 s per MOD from its sources and restates MODs as TMU through the
+time base's 0.036 s per TMU (app/time_base.py): 43/12 TMU per MOD.
 """
 
 import re

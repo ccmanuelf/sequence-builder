@@ -33,7 +33,7 @@ const names = (key: string) => `name of ${key}`
 describe('new steps take the next free id and number, by the format examples\' tens', () => {
   it('after S10 and S20 comes S30, step 30', () => {
     const rows = toRows([op('S10', 10), op('S20', 20)])
-    expect(addStep(rows, usedIds([op('S10', 10), op('S20', 20)])).at(-1)).toEqual({ op_id: 'S30', step: 30, operation: '', phase: '', kind: '', predecessors: '', basic: '', machineRun: '', timeBasis: 'per_piece', method: 'typed', codes: '', tmu: '', rpm: '', density: '', lengthUnit: '' })
+    expect(addStep(rows, usedIds([op('S10', 10), op('S20', 20)])).at(-1)).toEqual({ op_id: 'S30', step: 30, operation: '', phase: '', kind: '', predecessors: '', basic: '', machineRun: '', timeBasis: 'per_piece', method: 'typed', codes: '', tmu: '', mods: '', rpm: '', density: '', lengthUnit: '' })
   })
 
   it('an id a step of the version opened had is not given to a new step after it is removed', () => {
@@ -281,20 +281,29 @@ describe('a step timed by a time system', () => {
     basic_min: basic,
   })
 
-  it('is one of the five systems with codes, by its whole name', () => {
-    expect(['MTM-1', 'MTM-SD', 'MTM-MEK', 'MTM-2', 'GSD'].every(isCoded)).toBe(true)
-    expect(['typed', 'timed', 'gsd', 'MODAPTS', 'BasicMOST', 'MTM', 'mtm-sd', ''].some(isCoded)).toBe(false)
+  it('is one of the seven systems with codes, by its whole name', () => {
+    expect(['MTM-1', 'MTM-SD', 'MTM-MEK', 'MTM-2', 'GSD', 'BasicMOST', 'MODAPTS'].every(isCoded)).toBe(true)
+    expect(['typed', 'timed', 'gsd', 'modapts', 'Basic MOST', 'MOST', 'MTM', 'mtm-sd', ''].some(isCoded)).toBe(false)
   })
 
   it('opens with its codes, its stored TMU and its basic minutes', () => {
     expect(toRows([coded])[0]).toMatchObject({ method: 'MTM-SD', codes: '2×KA KB', tmu: '311', basic: '0.1866' })
-    expect(toRows([op('S20', 20, { tmu: 833, method: 'MODAPTS' })])[0]!.tmu).toBe('')
+    expect(toRows([op('S20', 20, { tmu: 833, method: 'estimate' })])[0]!.tmu).toBe('')
+    // A MODAPTS step opens with its stored TMU; its MODs come with the backend's answer for its codes.
+    expect(toRows([op('S30', 30, { tmu: 43, method: 'MODAPTS', codes: 'M3G1M2P2A4' })])[0]).toMatchObject({ tmu: '43', mods: '' })
   })
 
   it('takes its figures from the backend\'s answer, and none when its codes were refused', () => {
     const rows = toRows([coded])
     expect(setCodesAnswer(rows, 'S10', answer('311', '0.1555'))[0]).toMatchObject({ tmu: '311', basic: '0.1555' })
     expect(setCodesAnswer(rows, 'S10', null)[0]).toMatchObject({ tmu: '', basic: '' })
+  })
+
+  it('on a MODAPTS step takes its MODs from the backend\'s answer too, and none when its codes were refused', () => {
+    const rows = toRows([op('S10', 10, { method: 'MODAPTS', codes: 'M3G1M2P2A4', tmu: 43, basic_time_min: 0.0258 })])
+    const modapts = { ...answer('43', '0.0258'), system: 'MODAPTS' as const, mods_sum: '12' }
+    expect(setCodesAnswer(rows, 'S10', modapts)[0]).toMatchObject({ tmu: '43', mods: '12', basic: '0.0258' })
+    expect(setCodesAnswer(rows, 'S10', null)[0]).toMatchObject({ tmu: '', mods: '', basic: '' })
   })
 
   it('keeps its basic minutes when they are typed over, and drops its TMU when it leaves the time system', () => {

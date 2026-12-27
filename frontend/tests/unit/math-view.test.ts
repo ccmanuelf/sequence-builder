@@ -1,13 +1,13 @@
 import type { CodesAnswer, Operation, VersionMinutes } from '@/lib/api'
 import type { Formula } from '@/lib/formula'
-import type { GsdNames, MathText } from '@/lib/mathView'
+import type { GsdNames, MathText, MostNames } from '@/lib/mathView'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
 import { i18n } from '@/i18n'
 import en from '@/locales/en.json'
 import es from '@/locales/es.json'
 import { asText, evaluate } from '@/lib/formula'
-import { allowanceFormulas, burstFormulas, codeFormulas, gsdFormulas, stepFormulas, totalFormulas } from '@/lib/mathView'
+import { allowanceFormulas, burstFormulas, codeFormulas, gsdFormulas, modaptsFormulas, mostFormulas, stepFormulas, totalFormulas } from '@/lib/mathView'
 import MathView from '@/screens/MathView.vue'
 
 // SPEC AC4 on the page: allowed minutes = basic × (1 + personal and fatigue + machine delay where it applies), every
@@ -459,5 +459,123 @@ describe('a GSD step in the math view on the page', () => {
     const burst = { ...banded.bursts![0]!, sewing_term: '60', tmu: '77', tmu_total: '77', minutes: '0.0462', speed: { mode: 'high_speed_factor' as const, stitches_per_cm: '5.90551', rate_of_feed: '338.66667', feed_limit: '445', above_limit: false, mst_per_cm: '4.92', factor: '1' } }
     const step = await show({ ...banded, speed_term: 'high_speed_factor', bursts: [burst], tmu_sum: '77', basic_min: '0.0462', inexact: true }, 'S4MA')
     expect(clean(step.querySelector('[data-testid="speed-note"]')!)).toBe('The rate of feed, 338.66667 cm per minute, is not above 445, so the speed term is 1.')
+  })
+})
+
+// BasicMOST and MODAPTS (SPEC S3). The figures are the backend's answers that backend/tests/test_most_api.py checks:
+// KT-08, KT-12's bracketed row and KT-15, at MTM100, on test libraries.
+function mostNames(messages: typeof en): MostNames {
+  const m = messages.math
+  return {
+    indexOf: letter => m.indexOf.replace('{letter}', letter),
+    indexSum: m.indexSum,
+    modsOf: code => m.modsOf.replace('{code}', code),
+    modsSum: m.modsSum,
+    seconds: m.seconds,
+  }
+}
+
+const row = (pairs: [string, number][]) => pairs.map(([letter, index]) => ({ letter, index }))
+const kt08: CodesAnswer = {
+  system: 'BasicMOST', pace_level: 'MTM100', library: { name: 'Test', version: '1' }, codes: [],
+  model: { name: 'General Move', letters: ['A', 'B', 'G', 'A', 'B', 'P', 'A'] },
+  parts: row([['A', 1], ['B', 0], ['G', 1], ['A', 16], ['B', 6], ['P', 1], ['A', 16]]),
+  index_sum: '41', tmu_per_index: '10', tmu_sum: '410', minutes_per_tmu: '0.0006', basic_min: '0.246',
+}
+const kt12: CodesAnswer = {
+  ...kt08,
+  parts: [...row([['A', 1], ['B', 0], ['G', 1], ['A', 0], ['B', 0]]), { frequency: 4, sum: 7, total: 28, parts: row([['P', 3], ['A', 1], ['F', 3]]) }, ...row([['A', 1], ['B', 0], ['P', 1], ['A', 0]])],
+  index_sum: '32', tmu_sum: '320', basic_min: '0.192',
+}
+const kt15: CodesAnswer = {
+  system: 'MODAPTS', pace_level: 'MTM100', library: { name: 'Test', version: '1' }, codes: [],
+  mods: [['M3', '3'], ['G1', '1'], ['M2', '2'], ['P2', '2'], ['A4', '4']].map(([code, mods]) => ({ code: code!, mods: mods! })),
+  mods_sum: '12', seconds_per_mod: '0.129', seconds: '1.548', seconds_per_tmu: '0.036', tmu_per_mod: '3.58',
+  tmu_sum: '43', minutes_per_tmu: '0.0006', basic_min: '0.0258', inexact: false,
+}
+// One MOD: 43/12 TMU, 3.58 by the figure rule, so a figure shown is rounded (backend/tests/test_most_api.py).
+const oneMod: CodesAnswer = {
+  ...kt15, mods: [{ code: 'M1', mods: '1' }], mods_sum: '1', seconds: '0.129', tmu_sum: '3.58', basic_min: '0.00215',
+  inexact: true,
+}
+
+describe('a BasicMOST or MODAPTS step\'s formulas', () => {
+  const text = mathText(en, 'en')
+  const most = mostNames(en)
+
+  it('adds a BasicMOST row\'s index values, then TMU = (index sum) × (10), then basic minutes', () => {
+    expect(lines(mostFormulas(kt08, text, most))).toEqual([
+      ['Index sum = ((Index, A) + (Index, B) + (Index, G) + (Index, A) + (Index, B) + (Index, P) + (Index, A))', '= ((1) + (0) + (1) + (16) + (6) + (1) + (16)) = 41'],
+      ['TMU sum = ((Index sum) × (10))', '= ((41) × (10)) = 410'],
+      ['Minutes per TMU = ((60) ÷ (100000))', '= ((60) ÷ (100000)) = 0.0006'],
+      ['Basic minutes = ((TMU sum) × (Minutes per TMU))', '= ((410) × (0.0006)) = 0.246'],
+    ])
+  })
+
+  it('shows a bracket as its frequency times exactly what it encloses', () => {
+    expect(lines(mostFormulas(kt12, text, most))[0]![1]).toBe('= ((1) + (0) + (1) + (0) + (0) + ((4) × ((3) + (1) + (3))) + (1) + (0) + (1) + (0)) = 32')
+  })
+
+  it('shows a MODAPTS step\'s MODs, their seconds, and its TMU through 0.129 s per MOD and 0.036 s per TMU', () => {
+    expect(lines(modaptsFormulas(kt15, text, most))).toEqual([
+      ['MOD sum = ((MODs, M3) + (MODs, G1) + (MODs, M2) + (MODs, P2) + (MODs, A4))', '= ((3) + (1) + (2) + (2) + (4)) = 12'],
+      ['Seconds = ((MOD sum) × (0.129))', '= ((12) × (0.129)) = 1.548'],
+      ['TMU sum = ((MOD sum) × ((0.129) ÷ (0.036)))', '= ((12) × ((0.129) ÷ (0.036))) = 43'],
+      ['Minutes per TMU = ((60) ÷ (100000))', '= ((60) ÷ (100000)) = 0.0006'],
+      ['Basic minutes = ((TMU sum) × (Minutes per TMU))', '= ((43) × (0.0006)) = 0.0258'],
+    ])
+  })
+})
+
+describe.each(Object.entries(languages))('the guide\'s BasicMOST and MODAPTS examples match the math view, in %s', (locale, messages) => {
+  const text = mathText(messages, locale)
+  const section = messages.guide.sections.mostModapts
+  const sentences = (example: string) => example.split(/(?<=\.)\s+(?=\p{Lu})/u).slice(1)
+  const said = (formulas: Formula[]) => formulas.map(f => `${f.result.label} ${asText(f.values)}.`)
+
+  it('BasicMOST', () => {
+    expect(sentences(section.exampleMost)).toEqual(said(mostFormulas(kt08, text, mostNames(messages))))
+  })
+
+  it('MODAPTS', () => {
+    expect(sentences(section.exampleModapts)).toEqual(said(modaptsFormulas(kt15, text, mostNames(messages))))
+  })
+})
+
+describe('a BasicMOST or MODAPTS step in the math view on the page', () => {
+  let unmount: (() => void) | undefined
+  afterEach(() => {
+    unmount?.()
+  })
+  const clean = (element: Element) => element.textContent!.replace(/\s+/g, ' ').trim()
+
+  async function show(evaluation: CodesAnswer, codes: string) {
+    const host = document.createElement('div')
+    document.body.append(host)
+    const entry = { system: evaluation.system, codes, evaluation, errors: [], missing: [], saved_library: evaluation.library, newest_library: evaluation.library, agrees: true }
+    const app = createApp({ render: () => h(MathView, { answer: { ...answer, coded: { S20: entry } }, operations }) }).use(i18n)
+    app.mount(host)
+    unmount = () => app.unmount()
+    await nextTick()
+    return host.querySelector('[data-step="S20"]')!
+  }
+
+  it('names the model a BasicMOST row fits and shows its four formulas', async () => {
+    const step = await show(kt08, 'A1 B0 G1 A16 B6 P1 A16')
+    expect(clean(step.querySelector('[data-testid="codes-note"]')!)).toBe('BasicMOST codes A1 B0 G1 A16 B6 P1 A16, from the library Test, version 1, at MTM100 (100,000 TMU per hour).')
+    expect(clean(step.querySelector('[data-testid="most-model"]')!)).toBe('The row\'s letters fit the model General Move.')
+    expect(step.querySelectorAll('[data-codes]')).toHaveLength(4)
+  })
+
+  it('shows a MODAPTS step\'s five formulas and how the pace level applies to MODs; 12 MODs end, so no rounding note', async () => {
+    const step = await show(kt15, 'M3G1M2P2A4')
+    expect(step.querySelectorAll('[data-codes]')).toHaveLength(5)
+    expect(clean(step.querySelector('[data-testid="modapts-pace"]')!)).toBe(en.math.modaptsPace)
+    expect(step.querySelector('[data-testid="inexact-note"]')).toBeNull()
+  })
+
+  it('shows the rounding note for 1 MOD, whose TMU never ends', async () => {
+    const step = await show(oneMod, 'M1')
+    expect(step.querySelector('[data-testid="inexact-note"]')).not.toBeNull()
   })
 })

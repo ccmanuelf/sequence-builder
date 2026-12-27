@@ -18,7 +18,13 @@ step's basic minutes at the version's pace level, MTM100 or BSI 100, in `backend
 `backend/app/time_base.py`, and again on every save. A GSD step can also carry sewing codes, such as S8MA (S, the
 length, a guide letter and a stop letter), with its RPM, stitch density and length unit; the backend works each one out
 by the GSD sewing formula at the version's speed term, banded by RPM or the high-speed factor, in `backend/app/gsd.py`.
-The other time systems and the starter library come next. What
+A BasicMOST step carries one row of parameter letters and index values, such as A1 B0 G1 A16 B6 P1 A16, with
+bracketed parts and their frequency written `( ... ){4}` right after the bracket; each index must be on the index scale
+of the BasicMOST library you load, its letters must fit a sequence model of that library, and its TMU are its index sum
+times 10, in `backend/app/basic_most.py`. A MODAPTS step carries MODAPTS codes, such as M3G1M2P2A4, each in the MODAPTS
+chart you load and worth the whole number in it; 1 MOD is 0.129 s, and, by the app's own rule, decided with the owner
+on 2026-12-27, the pace level applies to MODs through their TMU, at 0.036 s per TMU, in `backend/app/modapts.py`.
+The starter library comes next. What
 the app will do, and how it is checked, is in [`SPEC.md`](SPEC.md).
 
 ## The sequence file
@@ -56,12 +62,26 @@ The app ships no time-system table. "Load a library file", in the step editor, t
 }
 ```
 
-`system` is one of MTM-1, MTM-SD, MTM-MEK, MTM-2 and GSD; a GSD library holds no code that reads as a sewing code
-(S8MA). A library holds 1 to 10,000 codes; each code is written once,
+`system` is one of MTM-1, MTM-SD, MTM-MEK, MTM-2, GSD, BasicMOST and MODAPTS; a GSD library holds no code that reads
+as a sewing code (S8MA). A library holds 1 to 10,000 codes; each code is written once,
 holds no space and does not read as a count and a code (`2×A`, `2xA`, `×A`, `-xA`), and its `tmu` is a number from 0 up to below
 100,000,000. The file is checked and kept in the database, never changed. Loading it again with the same content
 changes nothing; the same name and version with other content is refused, so a changed library needs a new version.
 A step's codes are looked up in the newest library loaded for its system.
+
+A BasicMOST library lists its index scale and its sequence models in place of codes. The index scale is 1 to 100 whole
+numbers from 0 to 999,999, ascending, each once, 0 first; a step's index must be on it. Each model is a name, written
+once, and its parameter letters in order, one capital letter each; no two models have the same letters. A MODAPTS
+library is its chart: each code is
+capital letters and then a whole number with no leading zero (W50, M2, P0), with a description and no `tmu`, since a
+code's MODs are the number in it.
+
+```json
+{ "system": "BasicMOST", "name": "My models", "version": "1", "source": "...", "licence_holder": "...",
+  "index_scale": [0, 1, 3, 6], "models": [{ "name": "General Move", "letters": ["A", "B", "G", "A", "B", "P", "A"] }] }
+{ "system": "MODAPTS", "name": "My chart", "version": "1", "source": "...", "licence_holder": "...",
+  "codes": [{ "code": "M2", "description": "What the code stands for" }] }
+```
 
 ## Install, run and test
 
@@ -133,8 +153,15 @@ ninguna), y el backend calcula sus TMU y los minutos básicos del paso al nivel 
 y de nuevo en cada guardado. Un paso GSD también puede llevar códigos de costura, como S8MA (S, la longitud, una letra
 de guía y una de paro), con su RPM, su densidad de puntada y su unidad de longitud; el backend calcula cada uno con la
 fórmula de costura GSD al término de velocidad de la versión, por bandas de RPM o con el factor de alta velocidad, en
-`backend/app/gsd.py`. La sección *Time-system libraries* de arriba describe el archivo de una biblioteca. Los
-demás sistemas de tiempos y la biblioteca inicial llegan después.
+`backend/app/gsd.py`. Un paso BasicMOST lleva una fila de letras de parámetro y valores de índice, como
+A1 B0 G1 A16 B6 P1 A16, con partes entre paréntesis y su frecuencia escrita `( ... ){4}` justo después del paréntesis;
+cada índice debe estar en la escala de índices de la biblioteca BasicMOST que usted carga, sus letras deben
+corresponder a un modelo de secuencia de esa biblioteca, y sus TMU son su suma de índices por 10, en
+`backend/app/basic_most.py`. Un paso MODAPTS lleva códigos MODAPTS, como M3G1M2P2A4, cada uno en la tabla MODAPTS que
+usted carga y con el valor del número entero que lleva; 1 MOD son 0,129 s y, por una regla propia de la aplicación,
+decidida con el propietario el 2026-12-27, el nivel de ritmo se aplica a los MOD a través de sus TMU, a 0,036 s por
+TMU, en `backend/app/modapts.py`. La sección
+*Time-system libraries* de arriba describe el archivo de una biblioteca. La biblioteca inicial llega después.
 Qué hará y cómo se revisa está en [`SPEC.md`](SPEC.md) (en inglés).
 
 - `format/sequence-v1.schema.json`: el formato, como JSON Schema.

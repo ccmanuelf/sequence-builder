@@ -167,6 +167,7 @@ test('a save is refused, naming the step and the code, when the newest library n
   await page.getByRole('button', { name: english.edit }).click()
   await page.getByLabel(english.load).setInputFiles(library('MTM-2', 'Browser library 2', '1', { KA: 5.6 }))
   await expect(page.getByTestId('library-errors')).toContainText('already loaded for MTM-2 with other content')
+  await expect(page.getByTestId('library-file')).toBeEnabled()
   await page.getByLabel(english.load).setInputFiles(library('MTM-2', 'Browser library 2', '2', { KA: 5.6 }))
   await expect(page.getByTestId('library-message')).toHaveText('Loaded: Browser library 2, version 2.')
   await expect(page.getByTestId('codes-errors').locator('li')).toHaveText(['S10: KB: not in the MTM-2 library Browser library 2 2'])

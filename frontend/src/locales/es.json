@@ -145,7 +145,7 @@
       "GSD": "GSD"
     },
     "codes": "Códigos",
-    "tmu": "Suma de TMU",
+    "tmu": "Suma de TMU o MOD",
     "codesHeading": "Estos pasos aún no tienen minutos, porque sus códigos fueron rechazados:",
     "codesUnreachable": "No se pudieron revisar los códigos: el backend de la aplicación no respondió.",
     "paceLevel": "Nivel de ritmo",
@@ -167,7 +167,8 @@
       "banded_rpm": "Por bandas de RPM",
       "high_speed_factor": "Factor de alta velocidad"
     },
-    "speedHelp": "Los códigos de costura GSD usan este término de velocidad. Al guardar la siguiente versión, cada paso GSD se calcula de nuevo."
+    "speedHelp": "Los códigos de costura GSD usan este término de velocidad. Al guardar la siguiente versión, cada paso GSD se calcula de nuevo.",
+    "mods": "{n} MOD"
   },
   "allowances": {
     "heading": "Tolerancias",
@@ -239,7 +240,14 @@
     "gsdNote": "Códigos GSD {codes}, en {level}.",
     "gsdLibrary": "Los códigos que no son de costura son de la biblioteca {name}, versión {version}.",
     "inexact": "Algunas cifras aquí tienen un decimal que nunca termina; cada una se muestra redondeada desde su valor exacto, con la mitad hacia arriba: los minutos a 5 decimales, los TMU a 2 y las demás cifras a 5.",
-    "gsdDisagree": "Las cifras guardadas de este paso difieren de las que dan ahora sus códigos, así que no se muestra su fórmula; al guardar la siguiente versión se calculan de nuevo."
+    "gsdDisagree": "Las cifras guardadas de este paso difieren de las que dan ahora sus códigos, así que no se muestra su fórmula; al guardar la siguiente versión se calculan de nuevo.",
+    "indexOf": "Índice, {letter}",
+    "indexSum": "Suma de índices",
+    "modsOf": "MOD, {code}",
+    "modsSum": "Suma de MOD",
+    "seconds": "Segundos",
+    "mostModel": "Las letras de la fila corresponden al modelo {name}.",
+    "modaptsPace": "Por una regla propia de la aplicación, decidida con su propietario el 2026-12-27, el nivel de ritmo se aplica a los MOD a través de sus TMU, a 0,036 s por TMU, así que un paso MODAPTS y un paso MTM con los mismos TMU toman los mismos minutos."
   },
   "phase": {
     "domain": {
@@ -353,17 +361,24 @@
         "exampleBanded": "Ejemplo: un paso con el código \"S4MA\", 15 puntadas por pulgada, 2000 RPM, por bandas de RPM, en MTM100. MST = ((15) ÷ ((2000) × (0,0006))) = 12,5. El término de velocidad es 1,01, por debajo de 3000 RPM. Término de costura = ((12,5) × (4) × (1,2) × (1,01)) = 60,6. TMU = ((60,6) + (17) + (0)) = 77,6. Minutos básicos = ((77,6) × (0,0006)) = 0,04656.",
         "exampleEdge": "Ejemplo: un paso con el código \"S1.25MC\", 10 puntadas por pulgada, 5000 RPM, por bandas de RPM, en MTM100. MST = ((10) ÷ ((5000) × (0,0006))) = 3,33, redondeado a dos decimales con la mitad hacia arriba; el término de costura usa su valor exacto. El término de velocidad es 1,08, desde 5000 RPM. Término de costura = ((3,33) × (1,25) × (1,2) × (1,08)) = 5,4. TMU = ((5,4) + (17) + (20)) = 42,4. Minutos básicos = ((42,4) × (0,0006)) = 0,02544.",
         "exampleFast": "Ejemplo: el primer paso con el factor de alta velocidad. La velocidad de avance es de unos 338,7 cm por minuto, no pasa de 445, así que el término de velocidad es 1. Término de costura = ((12,5) × (4) × (1,2) × (1)) = 60. TMU = ((60) + (17) + (0)) = 77. Minutos básicos = ((77) × (0,0006)) = 0,0462."
+      },
+      "mostModapts": {
+        "title": "BasicMOST y MODAPTS",
+        "p1": "Los códigos de un paso BasicMOST son una fila: letras de parámetro, cada una con su valor de índice, como en A1 B0 G1. La biblioteca BasicMOST que usted carga lista su escala de índices y sus modelos de secuencia; un índice fuera de su escala se rechaza, y las letras de la fila, las de cada paréntesis una vez, deben ser las de un modelo. La aplicación escribe una frecuencia \"( … ){'{'}4{'}'}\" justo después del paréntesis cuyo contenido multiplica; una frecuencia que una fuente escribe al final de la fila se ingresa así, con la fila completa entre paréntesis. TMU = ((suma de índices) × (10)).",
+        "p2": "Los códigos de un paso MODAPTS van seguidos, con o sin espacios, como en M3G1M2P2. Los MOD de un código son su número entero (W50 son 50), y cada código debe estar en la tabla MODAPTS que usted carga. 1 MOD = 0,129 s. Por una regla propia de la aplicación, decidida con su propietario el 2026-12-27, el nivel de ritmo se aplica a los MOD a través de sus TMU, a 0,036 s por TMU, como a un paso MTM.",
+        "exampleMost": "Ejemplo: una biblioteca BasicMOST que usted carga tiene el modelo General Move, A B G A B P A, y un paso lleva los códigos \"A1 B0 G1 A16 B6 P1 A16\" en MTM100. Suma de índices = ((1) + (0) + (1) + (16) + (6) + (1) + (16)) = 41. Suma de TMU = ((41) × (10)) = 410. Minutos por TMU = ((60) ÷ (100000)) = 0,0006. Minutos básicos = ((410) × (0,0006)) = 0,246.",
+        "exampleModapts": "Ejemplo: una tabla MODAPTS que usted carga tiene M3, G1, M2, P2 y A4, y un paso lleva los códigos \"M3G1M2P2A4\" en MTM100. Suma de MOD = ((3) + (1) + (2) + (2) + (4)) = 12. Segundos = ((12) × (0,129)) = 1,548. Suma de TMU = ((12) × ((0,129) ÷ (0,036))) = 43. Minutos por TMU = ((60) ÷ (100000)) = 0,0006. Minutos básicos = ((43) × (0,0006)) = 0,0258."
       }
     }
   },
   "libraries": {
     "heading": "Bibliotecas de sistemas de tiempos",
-    "help": "La aplicación no incluye ninguna tabla de un sistema de tiempos: cargue una, un archivo JSON por sistema, como lo describe el README. Los códigos de un paso se buscan en la biblioteca más reciente cargada para su sistema.",
+    "help": "La aplicación no incluye ninguna tabla de un sistema de tiempos: cargue una, un archivo JSON por sistema, como lo describe el README. Los códigos de un paso se buscan en la biblioteca más reciente cargada para su sistema. Una biblioteca BasicMOST lista su escala de índices y sus modelos de secuencia; una biblioteca MODAPTS lista su tabla de códigos.",
     "load": "Cargar un archivo de biblioteca",
     "name": "Nombre",
     "version": "Versión",
     "system": "Sistema",
-    "codeCount": "Códigos",
+    "codeCount": "Códigos o modelos",
     "source": "Fuente",
     "use": "Uso",
     "inUse": "En uso",

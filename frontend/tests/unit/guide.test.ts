@@ -17,7 +17,7 @@ type Messages = typeof en
 interface GuideSection { title: string, [key: string]: unknown }
 const sectionsOf = (messages: Messages) => messages.guide.sections as unknown as Record<string, GuideSection>
 
-const blank = { operation: '', phase: '', kind: '', predecessors: '', basic: '', machineRun: '', timeBasis: 'per_piece', method: 'typed', codes: '', tmu: '', rpm: '', density: '', lengthUnit: '' }
+const blank = { operation: '', phase: '', kind: '', predecessors: '', basic: '', machineRun: '', timeBasis: 'per_piece', method: 'typed', codes: '', tmu: '', mods: '', rpm: '', density: '', lengthUnit: '' }
 const rowsFrom = (ids: string[], steps: number[]): StepRow[] => ids.map((op_id, i) => ({ ...blank, op_id, step: steps[i]! }))
 
 // One sentence of an example: its step ids, its other whole numbers, and the button names it quotes.
@@ -86,7 +86,7 @@ describe('the guide\'s sections', () => {
     const enSections = sectionsOf(en)
     const esSections = sectionsOf(es)
     expect(Object.keys(esSections)).toEqual(Object.keys(enSections))
-    expect(Object.keys(enSections)).toEqual(['versions', 'editor', 'download', 'allowances', 'timeSystems', 'gsd'])
+    expect(Object.keys(enSections)).toEqual(['versions', 'editor', 'download', 'allowances', 'timeSystems', 'gsd', 'mostModapts'])
     for (const id of Object.keys(enSections)) {
       expect(Object.keys(esSections[id]!), id).toEqual(Object.keys(enSections[id]!))
       expect(Object.keys(enSections[id]!).filter(key => /^p\d+$/.test(key)).length, id).toBeGreaterThan(0)
@@ -125,9 +125,10 @@ describe('the guide screen', () => {
       const shown = host.querySelector(`[data-testid="guide-section-${id}"]`)!
       expect(text(shown.querySelector('h3')), id).toBe(section.title)
       const paragraphs = [...shown.querySelectorAll('p')].map(text)
-      for (const [key, value] of Object.entries(section)) {
+      // Each as vue-i18n renders it: a brace the text shows is written {'{'} in the language file.
+      for (const key of Object.keys(section)) {
         if (/^p\d+$/.test(key) || key.startsWith('example'))
-          expect(paragraphs, `${id}.${key}`).toContain(value)
+          expect(paragraphs, `${id}.${key}`).toContain(i18n.global.t(`guide.sections.${id}.${key}`))
       }
     }
     const cells = [...host.querySelectorAll('[data-testid="guide-table"] tbody tr')]
