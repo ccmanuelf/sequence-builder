@@ -156,5 +156,67 @@
     "test": "Prueba",
     "label": "Etiqueta",
     "pack": "Empaque"
+  },
+  "guide": {
+    "button": "Guía",
+    "heading": "Guía de uso",
+    "lead": "Qué hace cada parte de la aplicación, en una sección breve por cada función construida hasta ahora.",
+    "back": "Volver a la aplicación",
+    "sections": {
+      "versions": {
+        "title": "Productos y versiones numeradas",
+        "p1": "Cada producto se guarda como versiones numeradas. Un producto nuevo empieza como versión 1, en borrador, con un paso en una fase. Abra un producto para ver sus versiones, de la más reciente a la más antigua, y elija una para leerla.",
+        "p2": "Una versión guardada nunca se edita. Un cambio a la versión mostrada se guarda con el número siguiente a la más reciente, y registra la versión de la que vino y su nota sobre qué cambió. Cada versión anterior se queda exactamente como estaba.",
+        "p3": "Los datos se guardan en un solo archivo de base de datos, solo en esta computadora; el README dice cuál es. Las funciones construidas hasta ahora no envían nada fuera de esta computadora.",
+        "p4": "Modo individual: la aplicación corre en su propia computadora, sin inicio de sesión, y su único usuario es Admin."
+      },
+      "editor": {
+        "title": "El editor de pasos",
+        "p1": "\"Editar pasos\" abre la versión mostrada en una tabla. Cada paso tiene una operación, una fase (de las listas integradas de costura o de arnés, o de las propias de la secuencia), un tipo (manual, máquina o manejo de bulto), predecesores y minutos básicos.",
+        "p2": "Los predecesores son los identificadores de pasos anteriores, separados por comas o espacios. Los minutos aceptan punto o coma como separador decimal.",
+        "p3": "Un paso conserva su identificador en todas las versiones; moverlo solo cambia su número. Los números siguen el orden en pantalla, de diez en diez. Un paso nuevo recibe el siguiente identificador de diez en diez, nunca uno quitado mientras el editor está abierto.",
+        "p4": "Al guardar, la revisión del archivo rechaza la versión, nombrando el paso, por un ciclo de predecesores, un predecesor desconocido, un identificador repetido, o minutos en blanco o que no son un número; un blanco nunca se lee como 0. El editor también rechaza una coma después de 1 a 999 y antes de exactamente tres dígitos, como en 1,000, que puede indicar miles; 0,125 es un decimal. Los mensajes de rechazo de la revisión del archivo aparecen en inglés; el aviso de la coma, en español.",
+        "exampleMove": "Ejemplo: los pasos S10, S20 y S30 tienen los números 10, 20 y 30. Seleccione S30 y pulse \"Subir\". El orden queda S10, S30, S20, con los números 10, 20 y 30.",
+        "exampleAdd": "Ejemplo: los pasos son S10, S20 y S30. Pulse \"Agregar un paso\": el paso nuevo es S40, con el número 40. Quítelo con \"Quitar paso\" y pulse \"Agregar un paso\" otra vez: el paso nuevo es S50, con el número 40.",
+        "table": {
+          "caption": "Cómo se leen los minutos escritos",
+          "typed": "Escrito",
+          "shown": "Se muestra",
+          "refused": "Rechazado al guardar, no se envía nada",
+          "rows": {
+            "r1": {
+              "typed": "0.25",
+              "shown": "0,25"
+            },
+            "r2": {
+              "typed": "0,25",
+              "shown": "0,25"
+            },
+            "r3": {
+              "typed": "1,5",
+              "shown": "1,5"
+            },
+            "r4": {
+              "typed": "0,125",
+              "shown": "0,125"
+            },
+            "r5": {
+              "typed": "1,000",
+              "shown": "Rechazado al guardar, no se envía nada"
+            },
+            "r6": {
+              "typed": "2,500",
+              "shown": "Rechazado al guardar, no se envía nada"
+            }
+          }
+        }
+      },
+      "download": {
+        "title": "Descargar el archivo de una versión",
+        "p1": "\"Descargar versión N\" guarda la versión mostrada como su archivo de secuencia: un archivo JSON, exactamente como se guardó, con la clave del producto y el número de versión en su nombre.",
+        "p2": "Cada versión guardada pasó la revisión del archivo, así que el archivo se lee en cualquier aplicación que lea el formato de secuencia (versión 1), como ALB-SAM, la aplicación de balanceo de líneas. Contiene los pasos con sus minutos básicos y la configuración que cada lector necesita.",
+        "p3": "Descargar no cambia nada: la versión se queda como está, y puede descargarla otra vez cuando quiera."
+      }
+    }
   }
 }

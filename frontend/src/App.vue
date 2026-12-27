@@ -1,16 +1,28 @@
 <script setup lang="ts">
 import type { Session } from '@/lib/api'
-import { onMounted, ref } from 'vue'
+import { IconBook } from '@tabler/icons-vue'
+import { nextTick, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppShell from '@/components/shared/AppShell.vue'
 import ProductList from '@/screens/ProductList.vue'
 import { api } from '@/lib/api'
 import ProductVersions from '@/screens/ProductVersions.vue'
+import UserGuide from '@/screens/UserGuide.vue'
 
 const { t } = useI18n()
 
 // Two screens and no router yet: the product list, and one product's versions.
 const open = ref<string | null>(null)
+
+// The User Guide, opened from the app bar. The screens stay mounted under it, hidden, so a step editor left open
+// keeps its unsaved changes while the guide is read.
+const guideOpen = ref(false)
+const guideButton = ref<HTMLButtonElement | null>(null)
+async function closeGuide() {
+  guideOpen.value = false
+  await nextTick()
+  guideButton.value?.focus()
+}
 
 // Who is using the app. In solo mode, the only mode so far, it runs on its user's own machine with no sign-in, and
 // that one user is Admin.
@@ -28,12 +40,26 @@ onMounted(async () => {
 <template>
   <AppShell :subtitle="t('app.subtitle')">
     <template #controls>
-      <span v-if="session" class="min-w-0 text-label" data-testid="session">
+      <!-- On a phone the session words take their own line, so the buttons beside them keep one row. -->
+      <span v-if="session" class="min-w-0 text-label @max-[700px]:basis-full" data-testid="session">
         {{ t(`session.mode.${session.mode}`) }} · {{ t(`session.role.${session.role}`) }}
       </span>
+      <button
+        ref="guideButton"
+        type="button"
+        class="tbtn"
+        :aria-pressed="guideOpen"
+        data-testid="guide-button"
+        @click="guideOpen ? closeGuide() : guideOpen = true"
+      >
+        <IconBook class="ic @max-[700px]:hidden" aria-hidden="true" />{{ t('guide.button') }}
+      </button>
     </template>
-    <ProductVersions v-if="open" :key="open" :product-key="open" @back="open = null" />
-    <ProductList v-else @open="key => open = key" />
+    <UserGuide v-if="guideOpen" @close="closeGuide" />
+    <div v-show="!guideOpen">
+      <ProductVersions v-if="open" :key="open" :product-key="open" @back="open = null" />
+      <ProductList v-else @open="key => open = key" />
+    </div>
     <template #footer>
       {{ t('app.footer') }}
     </template>

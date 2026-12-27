@@ -1,0 +1,137 @@
+import type { StepRow } from '@/lib/steps'
+import { afterEach, describe, expect, it } from 'vitest'
+import { createApp, h, nextTick } from 'vue'
+import { i18n } from '@/i18n'
+import en from '@/locales/en.json'
+import es from '@/locales/es.json'
+import { addStep, ambiguousSteps, isAmbiguous, minutesCell, moveStep, removeStep } from '@/lib/steps'
+import UserGuide from '@/screens/UserGuide.vue'
+
+// The User Guide's worked examples are tests (CLAUDE.md › User Guide): each is read from the guide's own text, in
+// both languages, and run through the code the step editor uses (src/lib/steps.ts), so changing the guide or the
+// code alone fails here. The button names in an example are the editor's own labels, read from the same file.
+
+const languages = { en, es } as const
+type Messages = typeof en
+
+interface GuideSection { title: string, [key: string]: unknown }
+const sectionsOf = (messages: Messages) => messages.guide.sections as unknown as Record<string, GuideSection>
+
+const blank = { operation: '', phase: '', kind: '', predecessors: '', basic: '' }
+const rowsFrom = (ids: string[], steps: number[]): StepRow[] => ids.map((op_id, i) => ({ ...blank, op_id, step: steps[i]! }))
+
+// One sentence of an example: its step ids, its other whole numbers, and the button names it quotes.
+function read(sentence: string) {
+  return {
+    ids: sentence.match(/S\d+/g) ?? [],
+    numbers: (sentence.replace(/S\d+/g, '').match(/\d+/g) ?? []).map(Number),
+    buttons: [...sentence.matchAll(/"([^"]+)"/g)].map(match => match[1]!),
+  }
+}
+
+const sentences = (text: string) => text.split(/(?<=\.)\s+/)
+
+describe.each(Object.entries(languages))('the guide\'s worked examples, in %s', (locale, messages) => {
+  const editor = messages.guide.sections.editor
+
+  it('moving a step: the order and the numbers after the move are what moveStep gives', () => {
+    const [before, action, after] = sentences(editor.exampleMove).map(read)
+    expect(before!.ids.length).toBeGreaterThan(1)
+    expect(before!.numbers).toHaveLength(before!.ids.length)
+    const [button] = action!.buttons
+    const by = button === messages.editor.moveUp ? -1 : button === messages.editor.moveDown ? 1 : null
+    expect(by, `"${button}" is neither move button`).not.toBeNull()
+
+    const moved = moveStep(rowsFrom(before!.ids, before!.numbers), action!.ids[0]!, by as -1 | 1)
+    expect(moved.map(row => row.op_id)).toEqual(after!.ids)
+    expect(moved.map(row => row.step)).toEqual(after!.numbers)
+  })
+
+  it('adding after a removal: the new id and number are what addStep gives', () => {
+    const [start, first, second] = sentences(editor.exampleAdd).map(read)
+    expect(first!.buttons).toEqual([messages.editor.add])
+    expect(second!.buttons).toEqual([messages.editor.remove, messages.editor.add])
+
+    let rows = rowsFrom(start!.ids, start!.ids.map((_, i) => (i + 1) * 10))
+    const used = new Set(start!.ids)
+    rows = addStep(rows, used)
+    expect([rows.at(-1)!.op_id, rows.at(-1)!.step]).toEqual([first!.ids[0], first!.numbers[0]])
+
+    rows = addStep(removeStep(rows, first!.ids[0]!), used)
+    expect([rows.at(-1)!.op_id, rows.at(-1)!.step]).toEqual([second!.ids[0], second!.numbers[0]])
+  })
+
+  it('the minutes table: each typed text is shown as the guide says, or refused before anything is sent', () => {
+    const { rows, refused } = editor.table
+    const entries = Object.values(rows)
+    expect(entries.some(row => row.shown === refused)).toBe(true)
+    expect(entries.some(row => row.shown !== refused)).toBe(true)
+    for (const { typed, shown } of entries) {
+      const step = { ...blank, op_id: 'S10', step: 10, basic: typed }
+      if (shown === refused) {
+        expect(isAmbiguous(typed), typed).toBe(true)
+        expect(ambiguousSteps([step]), typed).toEqual([{ op_id: 'S10', raw: typed }])
+      }
+      else {
+        expect(isAmbiguous(typed), typed).toBe(false)
+        expect(ambiguousSteps([step]), typed).toEqual([])
+        expect(minutesCell(typed, locale), typed).toBe(shown)
+      }
+    }
+  })
+})
+
+describe('the guide\'s sections', () => {
+  it('are the same in both languages, in the same order, each with a title and at least one paragraph', () => {
+    const enSections = sectionsOf(en)
+    const esSections = sectionsOf(es)
+    expect(Object.keys(esSections)).toEqual(Object.keys(enSections))
+    expect(Object.keys(enSections)).toEqual(['versions', 'editor', 'download'])
+    for (const id of Object.keys(enSections)) {
+      expect(Object.keys(esSections[id]!), id).toEqual(Object.keys(enSections[id]!))
+      expect(Object.keys(enSections[id]!).filter(key => /^p\d+$/.test(key)).length, id).toBeGreaterThan(0)
+    }
+  })
+
+  // "Not larger than the app": about 150 words per feature, worked examples not counted, counted in one language
+  // (CLAUDE.md › User Guide). English is the one counted.
+  it('keep each section near 150 words in English, examples not counted', () => {
+    for (const [id, section] of Object.entries(sectionsOf(en))) {
+      const prose = [section.title, ...Object.entries(section).filter(([key]) => /^p\d+$/.test(key)).map(([, text]) => text as string)]
+      expect(prose.join(' ').split(/\s+/).length, id).toBeLessThanOrEqual(160)
+    }
+  })
+})
+
+describe('the guide screen', () => {
+  let unmount: (() => void) | undefined
+  afterEach(() => {
+    unmount?.()
+    i18n.global.locale.value = 'en'
+  })
+
+  it.each(Object.entries(languages))('shows every section, paragraph, example and table row, in %s', async (locale, messages) => {
+    i18n.global.locale.value = locale as 'en' | 'es'
+    const host = document.createElement('div')
+    document.body.append(host)
+    const app = createApp({ render: () => h(UserGuide) }).use(i18n)
+    app.mount(host)
+    unmount = () => app.unmount()
+    await nextTick()
+
+    const text = (element: Element | null) => element?.textContent?.replace(/\s+/g, ' ').trim()
+    expect(text(host.querySelector('h2'))).toBe(messages.guide.heading)
+    for (const [id, section] of Object.entries(sectionsOf(messages))) {
+      const shown = host.querySelector(`[data-testid="guide-section-${id}"]`)!
+      expect(text(shown.querySelector('h3')), id).toBe(section.title)
+      const paragraphs = [...shown.querySelectorAll('p')].map(text)
+      for (const [key, value] of Object.entries(section)) {
+        if (/^p\d+$/.test(key) || key.startsWith('example'))
+          expect(paragraphs, `${id}.${key}`).toContain(value)
+      }
+    }
+    const cells = [...host.querySelectorAll('[data-testid="guide-table"] tbody tr')]
+      .map(row => [...row.querySelectorAll('td')].map(text))
+    expect(cells).toEqual(Object.values(messages.guide.sections.editor.table.rows).map(row => [row.typed, row.shown]))
+  })
+})

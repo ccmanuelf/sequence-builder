@@ -6,7 +6,8 @@ products screen, where a product is saved as numbered versions in a local databa
 steps of the version shown are added, changed, reordered and removed in a grid (operation, phase, kind of step,
 predecessors and basic minutes), then saved as the next version. A saved version is never edited: a change saves the
 next number, based on the version it came from. The format's reader checks every save and names the step it refuses.
-Any version downloads as its sequence file, exactly as it was stored. Allowances and the math view come next. What
+Any version downloads as its sequence file, exactly as it was stored. The Guide button in the app bar opens the User
+Guide: one short section per feature, in English and Spanish. Allowances and the math view come next. What
 the app will do, and how it is checked, is in [`SPEC.md`](SPEC.md).
 
 ## The sequence file
@@ -80,7 +81,8 @@ construye por piezas: ya están el formato del archivo de secuencia que comparte
 [ALB-SAM](https://github.com/ccmanuelf/alb-sam), la pantalla de productos y el editor de pasos, donde los pasos de la
 versión mostrada se agregan, cambian, reordenan y quitan en una tabla (operación, fase, tipo de paso, predecesores y
 minutos básicos) y se guardan como la siguiente versión. El lector del formato revisa cada guardado y nombra el paso
-que rechaza. Cualquier versión se descarga como su archivo de secuencia, tal como se guardó. Las tolerancias y la
+que rechaza. Cualquier versión se descarga como su archivo de secuencia, tal como se guardó. El botón Guía de la barra
+de la aplicación abre la guía de uso: una sección breve por función, en inglés y en español. Las tolerancias y la
 vista del cálculo llegan después. Qué hará y cómo se revisa está en [`SPEC.md`](SPEC.md) (en inglés).
 
 - `format/sequence-v1.schema.json`: el formato, como JSON Schema.
