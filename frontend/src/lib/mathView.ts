@@ -3,7 +3,7 @@
 // (backend/app/allowances.py): nothing is worked out on the page, so the table and the math view show one
 // calculation.
 
-import type { StepMinutes, VersionMinutes } from '@/lib/api'
+import type { CodesAnswer, StepMinutes, VersionMinutes } from '@/lib/api'
 import type { Formula, FormulaWords, Quantity, Term } from '@/lib/formula'
 import { add, divide, givenFormula, multiply, single } from '@/lib/formula'
 import { showExact } from '@/lib/steps'
@@ -23,6 +23,9 @@ export interface MathNames {
   allowedTotal: string
   perPiece: string
   perBundle: string
+  tmuOf: (code: string) => string
+  tmuSum: string
+  minutesPerTmu: string
 }
 
 export interface MathText { names: MathNames, words: FormulaWords, locale: string }
@@ -76,5 +79,29 @@ export function totalFormulas(answer: VersionMinutes, { names, words, locale }: 
       exact(names.basicTotal, total.basic_min, locale), names.perPiece, words),
     givenFormula(names.allowedTotal, sum(steps.map(step => exact(names.allowedOf(step.op_id), step.allowed_min, locale))),
       exact(names.allowedTotal, total.allowed_min, locale), names.perPiece, words),
+  ]
+}
+
+// The time base's constants a pace level's minutes per TMU is shown with (backend/app/time_base.py): MTM100 is
+// (60) ÷ (100000), 100,000 TMU per hour; BSI 100 is (1) ÷ ((20) × (100)), 2,000 TMU per minute.
+function perTmu(level: CodesAnswer['pace_level']): Term {
+  return level === 'MTM100'
+    ? divide(constant(60), constant(100000))
+    : divide(constant(1), multiply(constant(20), constant(100)))
+}
+
+// A coded step: its codes' TMU added up, the minutes per TMU at the pace level, then its basic minutes. Every figure
+// is the backend's (backend/app/codes.py); a code counted more than once shows its count times its TMU.
+export function codeFormulas(answer: CodesAnswer, { names, words, locale }: MathText): Formula[] {
+  const parts = answer.codes.map((item) => {
+    const each = exact(names.tmuOf(item.code), item.tmu_each, locale)
+    return item.count > 1 ? multiply(constant(item.count), each) : single(each)
+  })
+  const total = exact(names.tmuSum, answer.tmu_sum, locale)
+  const minutesPerTmu = exact(names.minutesPerTmu, answer.minutes_per_tmu, locale)
+  return [
+    givenFormula(names.tmuSum, parts.length === 1 ? parts[0]! : add(...parts), total, undefined, words),
+    givenFormula(names.minutesPerTmu, perTmu(answer.pace_level), minutesPerTmu, undefined, words),
+    givenFormula(names.basic, multiply(total, minutesPerTmu), exact(names.basic, answer.basic_min, locale), undefined, words),
   ]
 }

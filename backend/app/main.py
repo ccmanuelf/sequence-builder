@@ -4,12 +4,16 @@ import os
 from pathlib import Path
 from typing import Any
 
-from fastapi import Body, FastAPI, HTTPException
+from decimal import Decimal
+
+from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from app.allowances import minutes
-from app.sequence_file import SequenceFileError, read_sequence
+from app import codes
+from app.allowances import exact, minutes
+from app.libraries import SYSTEMS, LibraryError, read_library
+from app.sequence_file import MAX_FILE_BYTES, SequenceFileError, read_sequence
 from app.storage import Conflict, NotFound, Storage
 
 FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
@@ -28,6 +32,14 @@ def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None)
 
     @app.exception_handler(SequenceFileError)
     def refused(_request: Any, exc: SequenceFileError) -> JSONResponse:
+        return JSONResponse(status_code=422, content={"errors": exc.errors})
+
+    @app.exception_handler(LibraryError)
+    def library_refused(_request: Any, exc: LibraryError) -> JSONResponse:
+        return JSONResponse(status_code=422, content={"errors": exc.errors})
+
+    @app.exception_handler(codes.CodeError)
+    def codes_refused(_request: Any, exc: codes.CodeError) -> JSONResponse:
         return JSONResponse(status_code=422, content={"errors": exc.errors})
 
     @app.get("/api/health")
@@ -93,7 +105,70 @@ def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None)
         except NotFound as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         # Allowed minutes are worked out here, from the stored basic minutes and settings, never stored (SPEC AC4).
-        return minutes(read_sequence(text))
+        data = read_sequence(text)
+        answer = minutes(data)
+        answer["coded"] = coded_steps(data)
+        return answer
+
+    def coded_steps(data: dict[str, Any]) -> dict[str, Any]:
+        """Each coded step's codes worked out again against the newest library, for the math view, and whether they
+        still give the stored TMU and basic minutes. When they do not, the math view says so and shows no formula.
+        Each names the library the step was saved with and the newest loaded for its system; `missing` lists its
+        codes the newest library does not hold, which refuse the next save."""
+        pace_level = data["settings"]["pace_level"]
+        found = {}
+        for op in data["operations"]:
+            if op["method"] not in SYSTEMS:
+                continue
+            newest = storage.newest_library(op["method"])
+            entry: dict[str, Any] = {
+                "system": op["method"], "codes": op.get("codes"), "evaluation": None, "errors": [], "missing": [],
+                "saved_library": op.get("library"),
+                "newest_library": None if newest is None else {"name": newest["name"], "version": newest["version"]},
+            }
+            try:
+                entry["evaluation"] = codes.evaluate(op["method"], op.get("codes"), pace_level, newest)
+            except codes.CodeError as exc:
+                entry["errors"] = exc.errors
+                entry["missing"] = exc.missing
+            evaluation = entry["evaluation"]
+            entry["agrees"] = (evaluation is not None and "tmu" in op
+                               and Decimal(evaluation["tmu_sum"]) == exact(op["tmu"])
+                               and Decimal(evaluation["basic_min"]) == exact(op["basic_time_min"]))
+            found[op["op_id"]] = entry
+        return found
+
+    @app.post("/api/libraries")
+    async def load_library(request: Request) -> JSONResponse:
+        # The file's bytes as sent, read up to one byte past the limit, so a large body is refused without being kept.
+        declared = request.headers.get("content-length")
+        too_large = JSONResponse(status_code=413, content={"errors": [
+            f"file: larger than {MAX_FILE_BYTES // (1024 * 1024)} MB"]})
+        if declared is not None and declared.isdigit() and int(declared) > MAX_FILE_BYTES:
+            return too_large
+        raw = bytearray()
+        async for chunk in request.stream():
+            raw.extend(chunk)
+            if len(raw) > MAX_FILE_BYTES:
+                return too_large
+        library = read_library(bytes(raw))
+        try:
+            row, created = storage.save_library(library)
+        except Conflict as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return JSONResponse(status_code=201 if created else 200, content=row)
+
+    @app.get("/api/libraries")
+    def loaded_libraries() -> list[dict[str, Any]]:
+        return storage.libraries()
+
+    @app.post("/api/codes/evaluate")
+    def evaluate_codes(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        # The page's codes field: each code's TMU, the sum and the basic minutes, from the newest library. Nothing the
+        # page sends but the system, the codes and the pace level is read.
+        system = body.get("system")
+        library = storage.newest_library(system) if system in SYSTEMS else None
+        return codes.evaluate(system, body.get("codes"), body.get("pace_level"), library)
 
     # Mounted last, so it can't shadow a route. A missing folder stops the server at startup: build the frontend first.
     app.mount("/", StaticFiles(directory=frontend_dist, html=True), name="frontend")

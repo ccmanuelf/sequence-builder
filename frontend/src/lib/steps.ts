@@ -5,10 +5,13 @@
 // name the step (SPEC S8). So a blank number goes to the reader as "" and is refused there: it is never read as 0 and
 // never dropped.
 
-import type { Operation, SequenceContent, SequenceFile } from '@/lib/api'
+import type { CodesAnswer, Operation, SequenceContent, SequenceFile } from '@/lib/api'
+import { CODED_SYSTEMS } from '@/lib/api'
 
 // One step as the grid edits it. Predecessors, basic minutes and machine run minutes are kept as text: the stored
 // values written out (toRows), then as the user typed them. A blank machine run time means the step has none.
+// A step timed by a time system (method MTM-1, MTM-SD, MTM-MEK or MTM-2) carries its codes as typed; its TMU sum and
+// basic minutes are the backend's figures for those codes (setCodesAnswer), never typed.
 export interface StepRow {
   op_id: string
   step: number
@@ -19,6 +22,16 @@ export interface StepRow {
   basic: string
   machineRun: string
   timeBasis: string
+  method: string
+  codes: string
+  tmu: string
+}
+
+// The time systems a step can be timed by in the editor, and the one that means its minutes are typed.
+export const EDITOR_METHODS = ['typed', ...CODED_SYSTEMS] as const
+
+export function isCoded(method: unknown): boolean {
+  return (CODED_SYSTEMS as readonly unknown[]).includes(method)
 }
 
 export function toRows(operations: Operation[]): StepRow[] {
@@ -32,7 +45,18 @@ export function toRows(operations: Operation[]): StepRow[] {
     basic: plainNumber(op.basic_time_min),
     machineRun: typeof op.machine_run_min === 'number' ? plainNumber(op.machine_run_min) : '',
     timeBasis: op.time_basis,
+    method: op.method,
+    codes: typeof op.codes === 'string' ? op.codes : '',
+    tmu: isCoded(op.method) && typeof op.tmu === 'number' ? plainNumber(op.tmu) : '',
   }))
+}
+
+// A coded step's figures from the backend's answer for its codes, or none when the codes were refused: then the
+// step shows no minutes, and the save sends its codes for the backend to refuse again, naming the step.
+export function setCodesAnswer(rows: StepRow[], opId: string, answer: CodesAnswer | null): StepRow[] {
+  return rows.map(row => row.op_id === opId
+    ? { ...row, tmu: answer?.tmu_sum ?? '', basic: answer?.basic_min ?? '' }
+    : row)
 }
 
 // A number written out with a point and no exponent: String() gives the shortest text that reads back as the same
@@ -143,6 +167,9 @@ export function addStep(rows: StepRow[], used: Set<string>): StepRow[] {
     basic: '',
     machineRun: '',
     timeBasis: 'per_piece',
+    method: 'typed',
+    codes: '',
+    tmu: '',
   }]
 }
 
@@ -169,21 +196,41 @@ export function removeStep(rows: StepRow[], opId: string): StepRow[] {
 }
 
 export function setField(rows: StepRow[], opId: string, field: string, value: unknown): StepRow[] {
-  if (!['operation', 'phase', 'kind', 'predecessors', 'basic', 'machineRun', 'timeBasis'].includes(field))
+  if (!['operation', 'phase', 'kind', 'predecessors', 'basic', 'machineRun', 'timeBasis', 'method', 'codes'].includes(field))
     return rows
-  return rows.map(row => row.op_id === opId ? { ...row, [field]: value == null ? '' : String(value) } : row)
+  return rows.map((row) => {
+    if (row.op_id !== opId)
+      return row
+    const changed = { ...row, [field]: value == null ? '' : String(value) }
+    // A coded step's minutes are its codes' only: they are not typed, so they are kept for the codes' answer. A step
+    // moved off a time system keeps no TMU, and its minutes are typed from then on.
+    if (field === 'basic' && isCoded(row.method))
+      return row
+    if (field === 'method' && isCoded(row.method) && !isCoded(changed.method))
+      changed.tmu = ''
+    return changed
+  })
 }
 
 // Fields that say how the old basic minutes were made. When the user types other minutes, the step's minutes are
 // entered by hand from then on, so these no longer describe them and are left out.
-const methodFields = ['tmu', 'elements', 'readings', 'checked', 'calculator']
+const methodFields = ['tmu', 'elements', 'readings', 'checked', 'calculator', 'codes', 'library']
 
 function operationFrom(row: StepRow, before: Operation | undefined): Operation {
   const basic = readMinutes(row.basic)
   const base: Record<string, unknown> = before
     ? { ...before }
     : { method: 'typed', time_basis: 'per_piece', source: 'entered' }
-  if (before && basic !== before.basic_time_min) {
+  if (isCoded(row.method)) {
+    // Timed by a time system: the codes as typed, from a table of times. The backend works the TMU, the basic minutes,
+    // checked and the library out from the codes when it saves, whatever is sent for them.
+    for (const field of methodFields)
+      delete base[field]
+    base.method = row.method
+    base.codes = row.codes
+    base.source = 'table'
+  }
+  else if (before && (basic !== before.basic_time_min || row.method !== before.method)) {
     for (const field of methodFields)
       delete base[field]
     base.method = 'typed'
@@ -218,9 +265,10 @@ export function allowanceText(settings: Record<string, unknown>): AllowanceText 
 
 // The whole edited sequence, sent as the next version of the one opened. A phase picked from the built-in lists that
 // the sequence does not list yet is added to its phases, named in the language on screen. The settings are the
-// version opened's, with the two allowances as typed.
+// version opened's, with the two allowances as typed and the pace level picked.
 export function buildContent(opened: SequenceFile, rows: StepRow[], note: string,
-  phaseName: (key: string) => string, allowances: AllowanceText = allowanceText(opened.settings)): SequenceContent {
+  phaseName: (key: string) => string, allowances: AllowanceText = allowanceText(opened.settings),
+  paceLevel: unknown = opened.settings.pace_level): SequenceContent {
   const { version: _version, based_on_version: _basedOn, ...sequence } = opened.sequence
   const phases = [...opened.phases]
   for (const row of rows) {
@@ -234,6 +282,7 @@ export function buildContent(opened: SequenceFile, rows: StepRow[], note: string
       ...opened.settings,
       personal_fatigue_percent: readMinutes(allowances.personalFatigue),
       machine_delay_percent: readMinutes(allowances.machineDelay),
+      pace_level: paceLevel,
     },
     phases,
     operations: rows.map(row => operationFrom(row, before.get(row.op_id))),

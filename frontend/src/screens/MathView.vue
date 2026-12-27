@@ -1,15 +1,17 @@
 <script setup lang="ts">
-import type { Operation, VersionMinutes } from '@/lib/api'
+import type { CodedStep, Operation, VersionMinutes } from '@/lib/api'
 import type { MathText } from '@/lib/mathView'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import FormulaLine from '@/components/calc/FormulaLine.vue'
 import MathStep from '@/components/calc/MathStep.vue'
-import { allowanceFormulas, stepFormulas, totalFormulas } from '@/lib/mathView'
+import { allowanceFormulas, codeFormulas, stepFormulas, totalFormulas } from '@/lib/mathView'
 import { showExact } from '@/lib/steps'
 
 // The math behind a version's minutes (SPEC AC4): the allowances as decimals, then each step's allowance factor and
-// allowed minutes, then the total per piece. Every figure is the backend's (api.minutes), shown, not worked out here.
+// allowed minutes, then the total per piece. A step timed by a time system first shows its codes' TMU sum, the minutes
+// per TMU at the pace level and its basic minutes (SPEC S3), when they still give its stored figures, naming the library
+// it was saved with and the newest. Every figure is the backend's (api.minutes), shown, not worked out here.
 const props = defineProps<{ answer: VersionMinutes, operations: Operation[] }>()
 
 const { t, locale } = useI18n()
@@ -31,10 +33,43 @@ const text = computed<MathText>(() => ({
     allowedTotal: t('math.allowedTotal'),
     perPiece: t('math.perPiece'),
     perBundle: t('math.perBundle'),
+    tmuOf: (code: string) => t('math.tmuOf', { code }),
+    tmuSum: t('math.tmuSum'),
+    minutesPerTmu: t('math.minutesPerTmu'),
   },
 }))
 
+// The library a coded step was saved with, when the file names one other than the newest loaded for its system.
+function savedElsewhere(entry: CodedStep): boolean {
+  const saved = entry.saved_library
+  const newest = entry.newest_library
+  return saved !== null && (newest === null || saved.name !== newest.name || saved.version !== newest.version)
+}
+
+// The note over a coded step's formula: its codes and library, and, when it was saved with an older library, that the
+// newest still gives its stored figures.
+function codesNote(entry: CodedStep): string {
+  const evaluation = entry.evaluation!
+  const shown = { system: entry.system, codes: entry.codes, name: evaluation.library.name, version: evaluation.library.version, level: level(evaluation.pace_level) }
+  return savedElsewhere(entry)
+    ? t('math.codesNewerAgrees', { ...shown, savedName: entry.saved_library!.name, savedVersion: entry.saved_library!.version })
+    : t('math.codesNote', shown)
+}
+
+// Why a coded step shows no formula: its figures differ in the newest library, codes missing from it (which refuse the
+// next save), or codes that cannot be worked out at all.
+function codesRefusal(entry: CodedStep): string {
+  const newest = entry.newest_library
+  if (entry.missing.length && newest)
+    return t('math.codesMissing', { system: entry.system, name: newest.name, version: newest.version, missing: entry.missing.join(', ') })
+  if (entry.evaluation)
+    return t('math.codesDisagree', { system: entry.system, name: entry.evaluation.library.name, version: entry.evaluation.library.version })
+  return t('math.codesRefused')
+}
+
 const exact = (value: string) => showExact(value, locale.value)
+const coded = (opId: string) => props.answer.coded?.[opId]
+const level = (pace: string) => t(`editor.paceWord.${pace}`)
 const operation = (opId: string) => props.operations.find(op => op.op_id === opId)?.operation ?? ''
 const bundleSteps = computed(() => props.answer.steps.filter(step => step.time_basis === 'per_bundle'))
 const total = computed(() => totalFormulas(props.answer, text.value))
@@ -57,6 +92,21 @@ const total = computed(() => totalFormulas(props.answer, text.value))
       :result="`${exact(step.allowed_min)} ${step.time_basis === 'per_bundle' ? t('math.perBundle') : t('math.perPiece')}`"
       :data-step="step.op_id"
     >
+      <template v-if="coded(step.op_id)">
+        <template v-if="coded(step.op_id)!.agrees && coded(step.op_id)!.evaluation">
+          <p class="note" data-testid="codes-note">{{ codesNote(coded(step.op_id)!) }}</p>
+          <FormulaLine v-for="(formula, i) in codeFormulas(coded(step.op_id)!.evaluation!, text)" :key="`codes-${i}`" :formula="formula" data-codes="true" />
+        </template>
+        <template v-else>
+          <p class="note" data-testid="codes-disagree">{{ codesRefusal(coded(step.op_id)!) }}</p>
+          <p v-if="savedElsewhere(coded(step.op_id)!)" class="note" data-testid="codes-saved-with">
+            {{ t('math.codesSavedWith', { ...coded(step.op_id)!.saved_library! }) }}
+          </p>
+          <ul v-if="coded(step.op_id)!.errors.length" class="note list-disc ps-5">
+            <li v-for="message in coded(step.op_id)!.errors" :key="message">{{ message }}</li>
+          </ul>
+        </template>
+      </template>
       <FormulaLine v-for="(formula, i) in stepFormulas(answer, step, text)" :key="i" :formula="formula" />
       <p v-if="!step.machine_delay_applies" class="note">{{ t('math.noMachineDelay') }}</p>
       <p v-if="step.machine_run_min !== null" class="note">{{ t('math.machineRun', { n: exact(step.machine_run_min) }) }}</p>

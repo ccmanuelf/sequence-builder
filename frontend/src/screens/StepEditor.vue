@@ -4,21 +4,23 @@ import type { SequenceFile } from '@/lib/api'
 import type { SelectEditorParams, SelectGroup } from '@/lib/selectEditor'
 import type { StepRow } from '@/lib/steps'
 import { IconArrowDown, IconArrowUp, IconDeviceFloppy, IconPlus, IconTrash, IconX } from '@tabler/icons-vue'
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import DataGrid from '@/components/shared/DataGrid.vue'
 import Field from '@/components/shared/Field.vue'
 import { Input } from '@/components/ui/input'
 import { editableColumn, numberColumn } from '@/design-system/grid-theme.js'
-import { api, ApiError, KINDS, PHASE_LISTS, TIME_BASES } from '@/lib/api'
+import { api, ApiError, KINDS, PACE_LEVELS, PHASE_LISTS, TIME_BASES } from '@/lib/api'
 import { SelectEditor } from '@/lib/selectEditor'
-import { addStep, allowanceText, ambiguousSteps, buildContent, isAmbiguous, minutesCell, moveStep, removeStep, setField, toRows, usedIds } from '@/lib/steps'
+import { addStep, allowanceText, ambiguousSteps, buildContent, EDITOR_METHODS, isAmbiguous, isCoded, minutesCell, moveStep, removeStep, setCodesAnswer, setField, showExact, toRows, usedIds } from '@/lib/steps'
+import LibraryPanel from '@/screens/LibraryPanel.vue'
 
 // The steps of the version opened, in the starter's grid: add, change, reorder and remove them, then save the whole
 // sequence as the next version, based on the version opened. The version opened is never changed (SPEC AC1). The
 // backend's reader checks what is saved, and a refusal is shown here in its words, which name the step (SPEC S8).
-// The version's two allowances are changed here too, and saved with the steps as the next version: in solo mode the
-// one user is Admin, who may change them.
+// The version's two allowances and its pace level are changed here too, and saved with the steps as the next version:
+// in solo mode the one user is Admin, who may change them. A step timed by a time system (SPEC S3) carries its codes;
+// the backend works out their TMU and basic minutes, here as they are typed and again when the version is saved.
 const props = defineProps<{ productKey: string, opened: SequenceFile, next: number }>()
 const emit = defineEmits<{ saved: [version: number], cancel: [] }>()
 
@@ -30,6 +32,9 @@ const used = usedIds(props.opened.operations)
 const selected = ref<string | null>(null)
 const note = ref('')
 const allowances = ref(allowanceText(props.opened.settings))
+const paceLevel = ref(String(props.opened.settings.pace_level ?? PACE_LEVELS[0]))
+// The backend's refusal of a coded step's codes, by step: the step then shows no minutes.
+const codeErrors = ref<Record<string, string[]>>({})
 const saving = ref(false)
 // A refusal: the heading says who refused (this page or the backend's file check), then each message.
 const errors = ref<{ heading: string, messages: string[] } | null>(null)
@@ -52,6 +57,52 @@ function phaseGroups(): SelectGroup[] {
   ]
 }
 
+// A step's codes, worked out by the backend at the pace level picked. Each step's latest request wins, so an answer
+// that comes back after the codes changed again is dropped.
+const asked = new Map<string, number>()
+async function evaluate(opId: string) {
+  const ticket = (asked.get(opId) ?? 0) + 1
+  asked.set(opId, ticket)
+  const row = rows.value.find(r => r.op_id === opId)
+  const { [opId]: _dropped, ...others } = codeErrors.value
+  if (!row || !isCoded(row.method)) {
+    codeErrors.value = others
+    return
+  }
+  try {
+    const answer = await api.evaluateCodes(row.method, row.codes, paceLevel.value)
+    if (asked.get(opId) === ticket) {
+      rows.value = setCodesAnswer(rows.value, opId, answer)
+      const { [opId]: _cleared, ...rest } = codeErrors.value
+      codeErrors.value = rest
+    }
+  }
+  catch (error) {
+    if (asked.get(opId) === ticket) {
+      rows.value = setCodesAnswer(rows.value, opId, null)
+      codeErrors.value = { ...codeErrors.value, [opId]: error instanceof ApiError ? error.messages : [t('editor.codesUnreachable')] }
+    }
+  }
+}
+
+function evaluateAll() {
+  for (const row of rows.value) {
+    if (isCoded(row.method))
+      void evaluate(row.op_id)
+  }
+}
+
+watch(paceLevel, evaluateAll)
+onMounted(evaluateAll)
+
+// The steps whose codes were refused, in the order shown.
+const refusedCodes = computed(() => rows.value.filter(row => codeErrors.value[row.op_id])
+  .flatMap(row => codeErrors.value[row.op_id]!.map(message => `${row.op_id}: ${message}`)))
+
+const methodWord = (method: unknown) => (typeof method !== 'string' || method === ''
+  ? ''
+  : te(`editor.methodWord.${method}`) ? t(`editor.methodWord.${method}`) : method)
+
 const kindWord = (kind: unknown) => (typeof kind === 'string' && kind !== '' ? t(`products.kindWord.${kind}`) : '')
 
 // Keys a native select uses while it is open stay with it, instead of moving the grid's focus.
@@ -59,9 +110,9 @@ const selectKeys = ['ArrowUp', 'ArrowDown', 'Home', 'End', ' ']
 const keepSelectKeys = (params: { editing: boolean, event: KeyboardEvent }) => params.editing && selectKeys.includes(params.event.key)
 
 const basisWord = (basis: unknown) => (typeof basis === 'string' && basis !== '' ? t(`allowances.basisWord.${basis}`) : '')
-const headers = { phase: 'editor.phase', kind: 'products.kind', timeBasis: 'allowances.timeBasis' } as const
+const headers = { phase: 'editor.phase', kind: 'products.kind', timeBasis: 'allowances.timeBasis', method: 'editor.method' } as const
 
-function selectColumn(field: 'phase' | 'kind' | 'timeBasis', params: SelectEditorParams, format: (value: unknown) => string): ColDef {
+function selectColumn(field: 'phase' | 'kind' | 'timeBasis' | 'method', params: SelectEditorParams, format: (value: unknown) => string): ColDef {
   return {
     field,
     headerName: t(headers[field]),
@@ -94,6 +145,27 @@ const columns = computed<ColDef[]>(() => [
     placeholder: () => t('allowances.timeBasis'),
     label: () => t('allowances.timeBasis'),
   }, basisWord),
+  selectColumn('method', {
+    groups: () => [{ options: EDITOR_METHODS.map(method => ({ value: method, label: methodWord(method) })) }],
+    placeholder: () => t('editor.pickMethod'),
+    label: () => t('editor.method'),
+  }, methodWord),
+  // A step's codes, only on a step timed by a time system.
+  {
+    field: 'codes',
+    headerName: t('editor.codes'),
+    sortable: false,
+    editable: p => isCoded(p.data?.method),
+    cellClassRules: { 'ds-editable': p => isCoded(p.data?.method) },
+  },
+  // The backend's TMU sum for the codes; nothing typed.
+  {
+    field: 'tmu',
+    headerName: t('editor.tmu'),
+    sortable: false,
+    type: 'rightAligned',
+    valueFormatter: p => (p.value ? showExact(String(p.value), locale.value) : ''),
+  },
   minutesColumn('basic', 'products.basicMinutes'),
   // Unattended machine time, beside basic minutes. Blank means the step has none.
   minutesColumn('machineRun', 'allowances.machineRun'),
@@ -110,11 +182,17 @@ function minutesColumn(field: 'basic' | 'machineRun', header: string): ColDef {
     // keeps the cell's value when the text is left as the editor opened it, so a shown "1,125" is not retyped.
     valueFormatter: p => minutesCell(String(p.value ?? ''), locale.value),
     cellEditorParams: { useFormatter: true },
+    // A coded step's basic minutes are its codes': they are shown, not typed.
+    ...(field === 'basic'
+      ? { editable: (p: { data?: StepRow }) => !isCoded(p.data?.method), cellClassRules: { 'ds-editable': (p: { data?: StepRow }) => !isCoded(p.data?.method) } }
+      : {}),
   }
 }
 
 function edit(change: { id: string | number, field: string, value: unknown }) {
   rows.value = setField(rows.value, String(change.id), change.field, change.value)
+  if (change.field === 'codes' || change.field === 'method')
+    void evaluate(String(change.id))
 }
 
 function add() {
@@ -130,6 +208,9 @@ function move(by: -1 | 1) {
 function remove() {
   if (!selected.value)
     return
+  const { [selected.value]: _removed, ...others } = codeErrors.value
+  codeErrors.value = others
+  asked.set(selected.value, (asked.get(selected.value) ?? 0) + 1)
   rows.value = removeStep(rows.value, selected.value)
   selected.value = null
 }
@@ -156,7 +237,7 @@ async function save() {
   saving.value = true
   errors.value = null
   try {
-    const saved = await api.saveVersion(props.productKey, buildContent(props.opened, rows.value, note.value, phaseName, allowances.value),
+    const saved = await api.saveVersion(props.productKey, buildContent(props.opened, rows.value, note.value, phaseName, allowances.value, paceLevel.value),
       props.opened.sequence.version)
     emit('saved', saved.sequence.version)
   }
@@ -191,8 +272,19 @@ async function save() {
         <IconTrash class="ic" aria-hidden="true" />{{ t('editor.remove') }}
       </button>
     </div>
+    <!-- Every column is drawn, also the ones scrolled out of view, so each cell can be reached to edit (the grid has
+         a dozen columns, wider than many screens, and a few rows). -->
     <div class="min-w-0" data-testid="step-grid">
-      <DataGrid :rows="rows" :columns="columns" row-id="op_id" :selected-id="selected" @select="id => selected = id === null ? null : String(id)" @cell-edit="edit" />
+      <DataGrid :rows="rows" :columns="columns" row-id="op_id" :selected-id="selected" :suppress-column-virtualisation="true" @select="id => selected = id === null ? null : String(id)" @cell-edit="edit" />
+    </div>
+
+    <div role="alert" data-testid="codes-errors">
+      <template v-if="refusedCodes.length">
+        <p class="font-semibold text-destructive">{{ t('editor.codesHeading') }}</p>
+        <ul class="list-disc ps-5 text-destructive">
+          <li v-for="message in refusedCodes" :key="message">{{ message }}</li>
+        </ul>
+      </template>
     </div>
 
     <fieldset class="flex max-w-2xl flex-col gap-3" data-testid="allowance-fields">
@@ -207,6 +299,17 @@ async function save() {
         </Field>
       </div>
     </fieldset>
+
+    <div class="flex max-w-2xl flex-col gap-1" data-testid="pace-field">
+      <Field v-slot="{ id }" :label="t('editor.paceLevel')">
+        <select :id="id" v-model="paceLevel" class="pick">
+          <option v-for="level in PACE_LEVELS" :key="level" :value="level">{{ t(`editor.paceWord.${level}`) }}</option>
+        </select>
+      </Field>
+      <p class="text-subtle-foreground">{{ t('editor.paceHelp') }}</p>
+    </div>
+
+    <LibraryPanel @loaded="evaluateAll" />
 
     <div role="alert" data-testid="editor-errors">
       <template v-if="errors">
@@ -236,6 +339,7 @@ async function save() {
 
 <style scoped>
 .obtn:disabled { opacity: 0.55; cursor: not-allowed; }
+.pick { min-height: 44px; border: 1px solid var(--input); border-radius: var(--radius-md); background: var(--card); color: var(--foreground); padding: 0 12px; max-width: 100%; }
 /* The select editor is made by the grid, outside this template, so it is styled through :deep. */
 :deep(.grid-select) { width: 100%; height: 100%; border: 1px solid var(--input); border-radius: var(--radius-sm); background: var(--card); color: var(--foreground); padding: 0 8px; }
 </style>
