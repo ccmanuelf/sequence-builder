@@ -1,0 +1,118 @@
+// The page's one way to the backend. Every function here has a route in backend/app/main.py, and every route has a
+// function here (no orphans). A refusal comes back as ApiError with the backend's own messages, so the page can show
+// the step a check named.
+
+export interface Session { mode: 'solo' | 'team', role: 'reader' | 'creator' | 'poweruser' | 'admin' }
+
+export interface ProductRow {
+  key: string
+  product_name: string
+  category: string | null
+  latest_version: number
+  status: 'draft' | 'released'
+}
+
+export interface VersionRow {
+  version: number
+  based_on_version: number | null
+  status: 'draft' | 'released'
+  note: string | null
+  saved_at: string
+}
+
+export interface Operation {
+  op_id: string
+  step: number
+  phase: string
+  operation: string
+  kind: 'manual' | 'machine_held' | 'bundle_handling'
+  predecessors: string[]
+  method: string
+  basic_time_min: number
+  time_basis: 'per_piece' | 'per_bundle'
+  source: string
+  [field: string]: unknown
+}
+
+export interface SequenceContent {
+  sequence: {
+    key: string
+    product_name: string
+    category?: string
+    language?: 'en' | 'es'
+    status: 'draft' | 'released'
+    note?: string
+  }
+  settings: Record<string, unknown>
+  phases: { key: string, name: string }[]
+  operations: Operation[]
+}
+
+export interface SequenceFile extends SequenceContent {
+  created_at: string
+  sequence: SequenceContent['sequence'] & { version: number, based_on_version: number | null }
+}
+
+export class ApiError extends Error {
+  constructor(readonly status: number, readonly messages: string[]) {
+    super(messages.join('; '))
+  }
+}
+
+async function call<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(path, init)
+  const body = await response.json().catch(() => null)
+  if (!response.ok) {
+    // The reader's messages, the API's own words, or the framework's checks on a malformed request, in that order.
+    const messages: string[] = Array.isArray(body?.errors)
+      ? body.errors
+      : typeof body?.detail === 'string'
+        ? [body.detail]
+        : Array.isArray(body?.detail)
+          ? body.detail.map((item: { msg?: unknown }) => String(item?.msg ?? item))
+          : [`HTTP ${response.status}`]
+    throw new ApiError(response.status, messages)
+  }
+  return body as T
+}
+
+export const api = {
+  session: () => call<Session>('/api/session'),
+  products: () => call<ProductRow[]>('/api/products'),
+  versions: (key: string) => call<VersionRow[]>(`/api/products/${encodeURIComponent(key)}/versions`),
+  version: (key: string, version: number) =>
+    call<SequenceFile>(`/api/products/${encodeURIComponent(key)}/versions/${version}`),
+  saveVersion: (key: string, content: SequenceContent, basedOnVersion: number | null) =>
+    call<SequenceFile>(`/api/products/${encodeURIComponent(key)}/versions`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ based_on_version: basedOnVersion, content }),
+    }),
+}
+
+// A product's key, made from its name: lower case, a to z and 0 to 9, words joined by "-" (the format's rule).
+export function keyFrom(name: string) {
+  return name.normalize('NFKD').replace(/[\u0300-\u036F]/g, '').toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64)
+}
+
+// The settings a new product starts with, from SPEC.md › Expectations: MTM100, the speed term banded by RPM,
+// add-on allowances of 15% personal and fatigue and 5% machine delay. All are defaults the user may change later.
+export const DEFAULT_SETTINGS = {
+  settings_version: 1,
+  pace_level: 'MTM100',
+  speed_term: 'banded_rpm',
+  allowance_form: 'add-on',
+  personal_fatigue_percent: 15,
+  machine_delay_percent: 5,
+  figure_name: 'SAM',
+}
+
+// The kinds of step the format knows (format v1, operation.kind).
+export const KINDS = ['manual', 'machine_held', 'bundle_handling'] as const
+
+// The built-in phase lists, per domain (SPEC D5). Each is a phase key in the format; its name comes from the locale.
+export const PHASE_LISTS = [
+  { domain: 'sewing', phases: ['cutting', 'prep', 'fusing', 'assembly', 'attachment', 'closure', 'finishing', 'hemming', 'labeling', 'qc', 'pressing', 'packing'] },
+  { domain: 'harness', phases: ['kitting', 'cut_strip', 'crimp', 'route', 'splice', 'harness_assembly', 'test', 'label', 'pack'] },
+] as const

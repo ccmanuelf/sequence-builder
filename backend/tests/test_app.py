@@ -46,9 +46,17 @@ def test_the_built_frontend_is_served(server: tuple[str, int]) -> None:
     assert "the script" in body
 
 
-def test_the_app_has_exactly_one_route(site: Path) -> None:
-    routes = [route.path for route in create_app(site).routes if isinstance(route, APIRoute)]
-    assert routes == ["/api/health"]
+def test_the_app_has_exactly_these_routes(site: Path, tmp_path: Path) -> None:
+    app = create_app(site, db_path=tmp_path / "routes.db")
+    routes = sorted((route.path, sorted(route.methods)) for route in app.routes if isinstance(route, APIRoute))
+    assert routes == [
+        ("/api/health", ["GET"]),
+        ("/api/products", ["GET"]),
+        ("/api/products/{key}/versions", ["GET"]),
+        ("/api/products/{key}/versions", ["POST"]),
+        ("/api/products/{key}/versions/{version}", ["GET"]),
+        ("/api/session", ["GET"]),
+    ]
 
 
 @pytest.mark.parametrize("path", ["/docs", "/docs/oauth2-redirect", "/redoc", "/openapi.json"])
@@ -66,7 +74,7 @@ def test_a_file_outside_the_frontend_is_not_served(server: tuple[str, int], path
 
 def test_a_missing_frontend_stops_the_server_at_startup(tmp_path: Path) -> None:
     with pytest.raises(RuntimeError, match="does not exist"):
-        create_app(tmp_path / "not-built")
+        create_app(tmp_path / "not-built", db_path=tmp_path / "unused.db")
 
 
 def test_the_default_frontend_is_the_folder_vite_builds_into() -> None:

@@ -1,7 +1,7 @@
 {
   "app": {
-    "title": "Web starter",
-    "subtitle": "Calculator look · made-up sample data",
+    "title": "Sequence builder",
+    "subtitle": "Operation sequences, versioned",
     "footer": "By Manuel Campos · fonts: Archivo and Source Sans 3, SIL Open Font License · icons: Tabler Icons, MIT License"
   },
   "shell": {
@@ -15,48 +15,6 @@
   },
   "grid": {
     "noRows": "No rows to show"
-  },
-  "sample": {
-    "tabs": {
-      "workload": "Workload",
-      "about": "About this sample"
-    },
-    "about": "This screen uses made-up data to show the shared pieces working together. Delete src/sample and replace it when an app starts.",
-    "capacityLabel": "Weekly capacity (hours)",
-    "capacityApplied": "Capacity set to {hours} hours",
-    "capacityInvalid": "Enter a capacity above zero",
-    "apply": "Apply capacity",
-    "reset": "Reset",
-    "optimize": {
-      "menu": "Optimize",
-      "moveHours": "Move hours",
-      "moveHoursHint": "Moves hours from the busiest team to the least busy one.",
-      "evenOut": "Even out hours",
-      "evenOutHint": "Gives every team the same hours, keeping the total."
-    },
-    "selected": "Selected: {name}",
-    "noneSelected": "No team selected",
-    "teams": "{count} teams",
-    "overCapacityCount": "{count} over capacity",
-    "statusHelpLabel": "What the statuses mean",
-    "statusHelp": "On track is below 90% of capacity, Tight is 90% to 100%, Over capacity is above 100%.",
-    "columns": {
-      "team": "Team",
-      "assigned": "Assigned",
-      "capacity": "Capacity",
-      "load": "Load %",
-      "status": "Status"
-    },
-    "status": {
-      "success": "On track",
-      "warning": "Tight",
-      "danger": "Over capacity"
-    },
-    "unitLabel": "Chart unit",
-    "unitHours": "Hours",
-    "unitPercent": "Percent",
-    "chartLabel": "Bar chart of each team's workload. The grid beside it holds the same numbers.",
-    "section": "Grid and chart sample"
   },
   "calc": {
     "atLeast": "At least",
@@ -99,91 +57,85 @@
       "ambiguous": "Pasted \"{raw}\" could be thousands or a decimal; type it with a point"
     }
   },
-  "calcSample": {
-    "answerLabel": "Hours to sew this order",
-    "answerLabelAtLeast": "At least this many hours",
-    "unit": "hours",
-    "empty": "Enter an order to see the hours",
-    "shareOfShift": "{share} of an {hours} h shift",
-    "shifts": "{shifts} shifts of {hours} h",
-    "atLeastLine": "At least {line}",
-    "over": "Needs {hours} more hours, about {extra} extra shift | Needs {hours} more hours, about {extra} extra shifts",
-    "overAtLeast": "Needs at least {hours} more hours; a line is not counted yet",
-    "notCounted": "A line is not counted yet, so the order takes at least this long",
-    "sampleSource": "Made-up numbers, to try the screen.",
-    "startOwn": "Start my own order",
-    "loadSample": "Load sample order",
-    "order": "Order",
-    "addLine": "Add line",
-    "legend": "* required. Results update as you type. You can paste rows from a spreadsheet, and Enter on the last field adds a line.",
-    "line": "Line {n}",
-    "duplicate": "Duplicate line {n}",
-    "remove": "Remove line {n}",
-    "removed": "Line {n} removed",
-    "undoRemove": "Undo removing line {n}",
-    "sampleLoaded": "Sample order loaded; your lines were replaced",
-    "undoSample": "Undo loading the sample order",
-    "cleared": "Order cleared",
-    "undoClear": "Undo clearing the order",
-    "pasted": "Pasted {rows} row into line {first}: {filled} values filled. | Pasted {rows} rows into lines {first} to {last}: {filled} values filled.",
-    "pastedFlagged": "{count} needs a look. | {count} need a look.",
-    "pastedExtra": "{count} extra cell left out. | {count} extra cells left out.",
-    "undoPaste": "Undo the paste",
-    "horizon": "Planning horizon",
-    "horizonValue": "{n} shift | {n} shifts",
-    "horizonLess": "One shift less",
-    "horizonMore": "One shift more",
-    "settings": "Settings this run used",
-    "locked": "A PowerUser sets these values for your shop.",
-    "fields": {
-      "item": "Item",
-      "quantity": "Quantity, pcs",
-      "minutes": "Minutes per piece"
+  "session": {
+    "mode": {
+      "solo": "Solo mode",
+      "team": "Team mode"
     },
-    "problem": {
-      "needed": "Needed to plan this line",
-      "positive": "Enter a number above zero",
-      "whole": "Enter whole pieces"
+    "role": {
+      "reader": "Reader",
+      "creator": "Creator",
+      "poweruser": "PowerUser",
+      "admin": "Admin"
+    }
+  },
+  "products": {
+    "heading": "Products",
+    "none": "No product is saved yet. Start one below.",
+    "unreachable": "The app could not reach its backend. Check that it is running, then reload the page.",
+    "product": "Product",
+    "category": "Category",
+    "version": "Newest version",
+    "status": "Status",
+    "open": "Open",
+    "openNamed": "Open {name}",
+    "statusWord": {
+      "draft": "Draft",
+      "released": "Released"
     },
-    "guide": {
-      "sample": "This is a sample order. Change any value, or start your own order, and the guide takes you field by field.",
-      "item": "Next: line {n}, the item to sew.",
-      "quantity": "Next: line {n}, how many pieces.",
-      "minutes": "Next: line {n}, the minutes one piece takes.",
-      "done": "Every line is counted. Add a line, or paste rows from a spreadsheet."
+    "newHeading": "New product",
+    "newHelp": "A product starts as version 1, a draft, with its first step in one phase. More steps come with the step editor.",
+    "name": "Product name",
+    "categoryOptional": "Category (optional)",
+    "firstStep": "First step",
+    "basicMinutes": "Basic minutes",
+    "kind": "Kind of step",
+    "kindWord": {
+      "manual": "Manual",
+      "machine_held": "Machine",
+      "bundle_handling": "Bundle handling"
     },
-    "names": {
-      "pieces": "Pieces",
-      "quantity": "Quantity, line {n}",
-      "minutesPerPiece": "Minutes per piece, line {n}",
-      "lineMinutes": "Minutes, line {n}",
-      "orderMinutes": "Order minutes",
-      "shiftHours": "Shift, h",
-      "operators": "Operators",
-      "efficiency": "Efficiency, as a decimal",
-      "minutesPerHour": "60 min per h",
-      "teamHours": "Team hours per shift",
-      "shifts": "Shifts needed",
-      "hours": "Hours",
-      "horizon": "Horizon, shifts",
-      "pastHorizon": "Hours past the horizon",
-      "rate": "Labor rate, $ per h",
-      "laborCost": "Labor cost, $",
-      "costPerPiece": "Cost per piece, $"
+    "create": "Save version 1",
+    "taken": "A product with the key {key} already exists. Pick another name.",
+    "back": "All products",
+    "versions": "Versions",
+    "versionN": "Version {n}",
+    "firstVersion": "The first version",
+    "basedOn": "Based on version {n}",
+    "step": "Step",
+    "operation": "Operation",
+    "nextHeading": "Save a change as version {n}",
+    "nextHelp": "Version {shown} stays as it is. The change is saved as version {n}, based on version {shown}.",
+    "note": "What changed, and why",
+    "saveNext": "Save as version {n}",
+    "phase": "First phase",
+    "pickPhase": "Pick a phase"
+  },
+  "phase": {
+    "domain": {
+      "sewing": "Sewing",
+      "harness": "Harness or assembly"
     },
-    "steps": {
-      "order": "Order",
-      "orderResult": "{pieces} pieces",
-      "minutes": "Minutes",
-      "minutesResult": "{minutes} min",
-      "hours": "Hours",
-      "hoursResult": "{hours} h",
-      "cost": "Cost",
-      "costResult": "${cost}"
-    },
-    "section": "Calculator sample",
-    "clearOrder": "Clear the order",
-    "clearQuestion": "Clear every line of your order?",
-    "keepEditing": "Keep editing"
+    "cutting": "Cutting",
+    "prep": "Prep",
+    "fusing": "Fusing",
+    "assembly": "Assembly",
+    "attachment": "Attachment",
+    "closure": "Closure",
+    "finishing": "Finishing",
+    "hemming": "Hemming",
+    "labeling": "Labeling",
+    "qc": "QC",
+    "pressing": "Pressing",
+    "packing": "Packing",
+    "kitting": "Kitting",
+    "cut_strip": "Cut and strip",
+    "crimp": "Crimp",
+    "route": "Route",
+    "splice": "Splice",
+    "harness_assembly": "Assembly",
+    "test": "Test",
+    "label": "Label",
+    "pack": "Pack"
   }
 }

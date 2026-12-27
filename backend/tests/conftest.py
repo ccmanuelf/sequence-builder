@@ -1,4 +1,4 @@
-"""The real app, on a real server and port, serving a small made-up frontend."""
+"""The real app, on a real server and port, serving a small made-up frontend, with its own empty database."""
 
 import socket
 import threading
@@ -30,7 +30,7 @@ def server(site: Path) -> Iterator[tuple[str, int]]:
     listener = socket.socket()
     listener.bind(("127.0.0.1", 0))
     port = listener.getsockname()[1]
-    running = uvicorn.Server(uvicorn.Config(create_app(site), log_level="warning"))
+    running = uvicorn.Server(uvicorn.Config(create_app(site, db_path=site.parent / "test.db"), log_level="warning"))
     thread = threading.Thread(target=running.run, kwargs={"sockets": [listener]}, daemon=True)
     thread.start()
     deadline = time.monotonic() + 10

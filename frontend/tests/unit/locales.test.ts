@@ -14,13 +14,6 @@ describe('the language files', () => {
     expect(Object.keys(flatten(es)).sort()).toEqual(Object.keys(flatten(en)).sort())
   })
 
-  it('explain the same status words they use', () => {
-    for (const messages of [en, es]) {
-      for (const word of Object.values(messages.sample.status))
-        expect(messages.sample.statusHelp).toContain(word)
-    }
-  })
-
   it('leave no text empty', () => {
     for (const messages of [en, es])
       expect(Object.values(flatten(messages)).filter(text => !text.trim())).toEqual([])

@@ -1,8 +1,9 @@
 # Sequence builder
 
 Build and version manufacturing operation sequences: the steps, their order and their times.
-The app is being built in pieces, in the order the build plan sets: the shared sequence file format is in, the web
-app it lives in is set up, and its screens come in later pull requests. What it will do, and how it is checked, is in
+The app is being built in pieces, in the order the build plan sets. So far: the shared sequence file format, and the
+products screen, where a product is saved as numbered versions in a local database. A saved version is never edited:
+a change saves the next number, based on the version it came from. The step editor comes next. What it will do, and how it is checked, is in
 [`SPEC.md`](SPEC.md).
 
 ## The sequence file
@@ -46,7 +47,9 @@ npm run build
 npm run backend
 ```
 
-`npm run test:e2e` builds the page and starts the real backend itself, so stop your own backend first. The two ports
+The saved products live in `backend/data/sequence-builder.db`, on your machine only; set `SEQUENCE_BUILDER_DB` to keep
+the file elsewhere. `npm run test:e2e` builds the page and starts the real backend itself, with an empty database of
+its own, so stop your own backend first. The two ports
 are set in `.env.example`: copy it to `.env` at the repository's root to change them.
 
 `backend/requirements*.txt` are generated from the `.in` files, in `backend/`, with
@@ -71,12 +74,12 @@ MIT. Made by Manuel Campos.
 
 Arma y versiona secuencias de operaciones de manufactura: los pasos, su orden y sus tiempos. La aplicación se
 construye por piezas: ya están el formato del archivo de secuencia que comparte con
-[ALB-SAM](https://github.com/ccmanuelf/alb-sam) y la aplicación web que lo usa; sus pantallas llegan en pull requests
-posteriores. Qué hará y cómo se revisa está en [`SPEC.md`](SPEC.md) (en inglés).
+[ALB-SAM](https://github.com/ccmanuelf/alb-sam) y la pantalla de productos; el editor de pasos llega después. Qué hará y cómo se revisa está en [`SPEC.md`](SPEC.md) (en inglés).
 
 - `format/sequence-v1.schema.json`: el formato, como JSON Schema.
 - `format/examples/`: ejemplos completos y archivos que un lector debe rechazar; sus valores son inventados.
 - `backend/app/sequence_file.py`: lee, revisa y escribe el archivo.
 
 El archivo guarda minutos básicos y la configuración; cada lector calcula los minutos permitidos a partir de
-ella. Instalación, uso y pruebas: los comandos de arriba. Licencia MIT. Hecho por Manuel Campos.
+ella. Los productos se guardan como versiones numeradas en `backend/data/sequence-builder.db`, solo en tu
+máquina; una versión guardada nunca se edita. Instalación, uso y pruebas: los comandos de arriba. Licencia MIT. Hecho por Manuel Campos.
