@@ -84,7 +84,7 @@
       "released": "Released"
     },
     "newHeading": "New product",
-    "newHelp": "A product starts as version 1, a draft, with its first step in one phase. More steps come with the step editor.",
+    "newHelp": "A product starts as version 1, a draft, with its first step in one phase. Once it is saved, the step editor adds the rest.",
     "name": "Product name",
     "categoryOptional": "Category (optional)",
     "firstStep": "First step",
@@ -104,12 +104,31 @@
     "basedOn": "Based on version {n}",
     "step": "Step",
     "operation": "Operation",
-    "nextHeading": "Save a change as version {n}",
     "nextHelp": "Version {shown} stays as it is. The change is saved as version {n}, based on version {shown}.",
     "note": "What changed, and why",
     "saveNext": "Save as version {n}",
     "phase": "First phase",
     "pickPhase": "Pick a phase"
+  },
+  "editor": {
+    "open": "Edit steps",
+    "download": "Download version {n}",
+    "heading": "Steps, from version {n}",
+    "help": "Click a cell to change it. Predecessors are the ids of the steps that come before, separated by commas. Select a row to move or remove it. Nothing is saved until you save the next version.",
+    "tools": "Step tools",
+    "add": "Add a step",
+    "moveUp": "Move up",
+    "moveDown": "Move down",
+    "remove": "Remove step",
+    "id": "Id",
+    "phase": "Phase",
+    "pickKind": "Pick a kind",
+    "predecessors": "Predecessors",
+    "thisSequence": "This sequence",
+    "refused": "Version {n} was not saved. The file check found:",
+    "notSent": "Version {n} was not saved:",
+    "ambiguous": "{step}: \"{raw}\" could be thousands or a decimal. Type it with a point for a decimal, or with no comma for thousands.",
+    "cancel": "Cancel"
   },
   "phase": {
     "domain": {

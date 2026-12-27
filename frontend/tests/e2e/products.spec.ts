@@ -23,12 +23,14 @@ test('a new product saves as version 1 and opens read only', async ({ page }) =>
   const row = page.getByTestId('step-table').getByRole('row', { name: /Join shoulders/ })
   await expect(row).toContainText('0.25')
   await expect(row).toContainText('Machine')
-  // Nothing on the shown version can be typed into: a change goes through "Save as version 2".
+  // Nothing on the shown version can be typed into: a change goes through the step editor, as version 2.
   await expect(page.getByTestId('step-table').locator('input')).toHaveCount(0)
+  await expect(page.getByTestId('step-editor')).toHaveCount(0)
 })
 
 test('a change saves version 2 based on version 1, and version 1 stays as it was', async ({ page }) => {
   await newProduct(page, 'Tee two', 'Join shoulders', '0.25')
+  await page.getByRole('button', { name: 'Edit steps' }).click()
   await page.getByLabel('What changed, and why').fill('Shoulders checked again')
   await page.getByRole('button', { name: 'Save as version 2' }).click()
 
@@ -48,6 +50,7 @@ test('a change saves version 2 based on version 1, and version 1 stays as it was
 
 test('the product list shows the newest version and opens it', async ({ page }) => {
   await newProduct(page, 'Tee three', 'Hem bottom', '0.4')
+  await page.getByRole('button', { name: 'Edit steps' }).click()
   await page.getByLabel('What changed, and why').fill('Hem retimed')
   await page.getByRole('button', { name: 'Save as version 2' }).click()
   await expect(page.getByTestId('shown-version').getByRole('heading', { name: 'Version 2' })).toBeVisible()

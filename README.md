@@ -1,10 +1,13 @@
 # Sequence builder
 
 Build and version manufacturing operation sequences: the steps, their order and their times.
-The app is being built in pieces, in the order the build plan sets. So far: the shared sequence file format, and the
-products screen, where a product is saved as numbered versions in a local database. A saved version is never edited:
-a change saves the next number, based on the version it came from. The step editor comes next. What it will do, and how it is checked, is in
-[`SPEC.md`](SPEC.md).
+The app is being built in pieces, in the order the build plan sets. So far: the shared sequence file format; the
+products screen, where a product is saved as numbered versions in a local database; and the step editor, where the
+steps of the version shown are added, changed, reordered and removed in a grid (operation, phase, kind of step,
+predecessors and basic minutes), then saved as the next version. A saved version is never edited: a change saves the
+next number, based on the version it came from. The format's reader checks every save and names the step it refuses.
+Any version downloads as its sequence file, exactly as it was stored. Allowances and the math view come next. What
+the app will do, and how it is checked, is in [`SPEC.md`](SPEC.md).
 
 ## The sequence file
 
@@ -74,12 +77,16 @@ MIT. Made by Manuel Campos.
 
 Arma y versiona secuencias de operaciones de manufactura: los pasos, su orden y sus tiempos. La aplicación se
 construye por piezas: ya están el formato del archivo de secuencia que comparte con
-[ALB-SAM](https://github.com/ccmanuelf/alb-sam) y la pantalla de productos; el editor de pasos llega después. Qué hará y cómo se revisa está en [`SPEC.md`](SPEC.md) (en inglés).
+[ALB-SAM](https://github.com/ccmanuelf/alb-sam), la pantalla de productos y el editor de pasos, donde los pasos de la
+versión mostrada se agregan, cambian, reordenan y quitan en una tabla (operación, fase, tipo de paso, predecesores y
+minutos básicos) y se guardan como la siguiente versión. El lector del formato revisa cada guardado y nombra el paso
+que rechaza. Cualquier versión se descarga como su archivo de secuencia, tal como se guardó. Las tolerancias y la
+vista del cálculo llegan después. Qué hará y cómo se revisa está en [`SPEC.md`](SPEC.md) (en inglés).
 
 - `format/sequence-v1.schema.json`: el formato, como JSON Schema.
 - `format/examples/`: ejemplos completos y archivos que un lector debe rechazar; sus valores son inventados.
 - `backend/app/sequence_file.py`: lee, revisa y escribe el archivo.
 
 El archivo guarda minutos básicos y la configuración; cada lector calcula los minutos permitidos a partir de
-ella. Los productos se guardan como versiones numeradas en `backend/data/sequence-builder.db`, solo en tu
+ella. Los productos se guardan como versiones numeradas en `backend/data/sequence-builder.db`, solo en su
 máquina; una versión guardada nunca se edita. Instalación, uso y pruebas: los comandos de arriba. Licencia MIT. Hecho por Manuel Campos.

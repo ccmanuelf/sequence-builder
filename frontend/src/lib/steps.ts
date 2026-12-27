@@ -1,0 +1,208 @@
+// The step editor's logic, in plain TypeScript so it is tested without a browser: the rows the grid edits, the ids
+// and numbers new steps get, reordering, and the content sent as the next version.
+//
+// Nothing here checks the sequence. The backend's format v1 reader does, when the version is saved, and its messages
+// name the step (SPEC S8). So a blank number goes to the reader as "" and is refused there: it is never read as 0 and
+// never dropped.
+
+import type { Operation, SequenceContent, SequenceFile } from '@/lib/api'
+
+// One step as the grid edits it. Predecessors and basic minutes are kept as text: the stored values written out
+// (toRows), then as the user typed them.
+export interface StepRow {
+  op_id: string
+  step: number
+  operation: string
+  phase: string
+  kind: string
+  predecessors: string
+  basic: string
+}
+
+export function toRows(operations: Operation[]): StepRow[] {
+  return operations.map(op => ({
+    op_id: op.op_id,
+    step: op.step,
+    operation: op.operation,
+    phase: op.phase,
+    kind: op.kind,
+    predecessors: op.predecessors.join(', '),
+    basic: plainNumber(op.basic_time_min),
+  }))
+}
+
+// A number written out with a point and no exponent: String() gives the shortest text that reads back as the same
+// number, and an exponent form ("1e-7", "1e+21") has its point moved into place ("0.0000001"), digits unchanged.
+export function plainNumber(value: number): string {
+  const text = String(value)
+  const parts = /^(-?)(\d)(?:\.(\d+))?e([+-]\d+)$/.exec(text)
+  if (!parts)
+    return text
+  const [, sign, lead, rest = '', exponent] = parts
+  const digits = lead! + rest
+  const point = 1 + Number(exponent)
+  if (point <= 0)
+    return `${sign}0.${'0'.repeat(-point)}${digits}`
+  if (point >= digits.length)
+    return sign + digits + '0'.repeat(point - digits.length)
+  return `${sign}${digits.slice(0, point)}.${digits.slice(point)}`
+}
+
+// The decimal mark of a language: "." in English, "," in Spanish.
+function decimalMark(locale: string): string {
+  return new Intl.NumberFormat(locale).formatToParts(1.5).find(part => part.type === 'decimal')?.value ?? '.'
+}
+
+// Minutes as shown in the language on screen: the plain number with that language's decimal mark, no grouping.
+export function showMinutes(value: number, locale: string): string {
+  return plainNumber(value).replace('.', decimalMark(locale))
+}
+
+// A step's minutes cell as shown: text that reads as a number is shown in the language on screen; anything else
+// (a blank, an ambiguous "1,000", text) is shown as typed.
+export function minutesCell(text: string, locale: string): string {
+  const read = readMinutes(text)
+  return typeof read === 'number' ? showMinutes(read, locale) : text
+}
+
+// "S10, S20" or "S10 S20" gives ["S10", "S20"].
+export function readPredecessors(text: string): string[] {
+  return text.split(/[\s,;]+/).filter(id => id !== '')
+}
+
+// A comma after one to three digits, the first not 0, and before exactly three ("1,000", "8,749") could be a thousands
+// separator or a decimal comma, so it is not read as either (the starter's paste rule, frontend/src/lib/paste.ts).
+// "0,125" can't be thousands, so it is a decimal comma.
+export function isAmbiguous(text: string): boolean {
+  return /^-?[1-9]\d{0,2},\d{3}$/.test(text.trim())
+}
+
+// A number as typed: "0.25", "0,25", ".5" or "2" gives the number (a minus sign too, which the reader then refuses as
+// below its minimum). Anything else, a blank and an ambiguous comma included, is returned as the text typed: never a
+// number. The editor refuses an ambiguous comma itself (ambiguousSteps); any other text goes to the reader, which
+// refuses it and names the step.
+export function readMinutes(text: string): number | string {
+  const trimmed = text.trim()
+  if (isAmbiguous(trimmed))
+    return trimmed
+  const number = trimmed.replace(',', '.')
+  return /^-?(?:\d+(?:\.\d*)?|\.\d+)$/.test(number) ? Number(number) : trimmed
+}
+
+// The steps whose minutes have an ambiguous comma, in the order shown, with the text typed.
+export function ambiguousSteps(rows: StepRow[]): { op_id: string, raw: string }[] {
+  return rows.filter(row => isAmbiguous(row.basic)).map(row => ({ op_id: row.op_id, raw: row.basic.trim() }))
+}
+
+const numbered = /^S(\d+)$/
+
+// The ids an editing session has used: every op_id in the version opened. addStep adds each id it gives out, and
+// nothing removes one, so a removed step's id stays used until the editor closes.
+export function usedIds(opened: Operation[]): Set<string> {
+  return new Set(opened.map(op => op.op_id))
+}
+
+// The format's examples number steps 10, 20, 30 with ids S10, S20, S30. The next id is S and the first multiple of
+// ten past the highest S-number in `used`, so it is never one in `used`; ids that are not S and a number are left
+// out of the count.
+export function nextOpId(used: ReadonlySet<string>): string {
+  const highest = Math.max(0, ...[...used].map(id => Number(numbered.exec(id)?.[1] ?? 0)))
+  return `S${Math.floor(highest / 10) * 10 + 10}`
+}
+
+// The next step number past the highest one, by tens.
+export function nextStep(rows: StepRow[]): number {
+  const highest = Math.max(0, ...rows.map(row => row.step))
+  return Math.floor(highest / 10) * 10 + 10
+}
+
+// A new step at the end, with the next id (nextOpId), which is added to `used`. Nothing is picked for the user: phase,
+// kind, operation and minutes start blank.
+export function addStep(rows: StepRow[], used: Set<string>): StepRow[] {
+  const opId = nextOpId(used)
+  used.add(opId)
+  return [...rows, {
+    op_id: opId,
+    step: nextStep(rows),
+    operation: '',
+    phase: '',
+    kind: '',
+    predecessors: '',
+    basic: '',
+  }]
+}
+
+// Steps renumbered 10, 20, 30 by their place in the list. The op_ids never change (SPEC S2).
+export function renumber(rows: StepRow[]): StepRow[] {
+  return rows.map((row, i) => ({ ...row, step: (i + 1) * 10 }))
+}
+
+// Moves one step up (-1) or down (+1); at either end nothing moves.
+export function moveStep(rows: StepRow[], opId: string, by: -1 | 1): StepRow[] {
+  const from = rows.findIndex(row => row.op_id === opId)
+  const to = from + by
+  if (from < 0 || to < 0 || to >= rows.length)
+    return rows
+  const moved = [...rows]
+  const [row] = moved.splice(from, 1)
+  moved.splice(to, 0, row!)
+  return renumber(moved)
+}
+
+// A removed step's id stays in any other step's predecessors, so the reader names that step when it is saved.
+export function removeStep(rows: StepRow[], opId: string): StepRow[] {
+  return rows.filter(row => row.op_id !== opId)
+}
+
+export function setField(rows: StepRow[], opId: string, field: string, value: unknown): StepRow[] {
+  if (!['operation', 'phase', 'kind', 'predecessors', 'basic'].includes(field))
+    return rows
+  return rows.map(row => row.op_id === opId ? { ...row, [field]: value == null ? '' : String(value) } : row)
+}
+
+// Fields that say how the old basic minutes were made. When the user types other minutes, the step's minutes are
+// entered by hand from then on, so these no longer describe them and are left out.
+const methodFields = ['tmu', 'elements', 'readings', 'checked', 'calculator']
+
+function operationFrom(row: StepRow, before: Operation | undefined): Operation {
+  const basic = readMinutes(row.basic)
+  const base: Record<string, unknown> = before
+    ? { ...before }
+    : { method: 'typed', time_basis: 'per_piece', source: 'entered' }
+  if (before && basic !== before.basic_time_min) {
+    for (const field of methodFields)
+      delete base[field]
+    base.method = 'typed'
+    base.source = 'entered'
+  }
+  return {
+    ...base,
+    op_id: row.op_id,
+    step: row.step,
+    phase: row.phase,
+    operation: row.operation.trim(),
+    kind: row.kind as Operation['kind'],
+    predecessors: readPredecessors(row.predecessors),
+    // The reader takes only a number here; any other text it refuses, naming the step.
+    basic_time_min: basic as number,
+  } as Operation
+}
+
+// The whole edited sequence, sent as the next version of the one opened. A phase picked from the built-in lists that
+// the sequence does not list yet is added to its phases, named in the language on screen.
+export function buildContent(opened: SequenceFile, rows: StepRow[], note: string,
+  phaseName: (key: string) => string): SequenceContent {
+  const { version: _version, based_on_version: _basedOn, ...sequence } = opened.sequence
+  const phases = [...opened.phases]
+  for (const row of rows) {
+    if (row.phase !== '' && !phases.some(phase => phase.key === row.phase))
+      phases.push({ key: row.phase, name: phaseName(row.phase) })
+  }
+  const before = new Map(opened.operations.map(op => [op.op_id, op]))
+  return {
+    sequence: { ...sequence, status: 'draft', note: note.trim() },
+    settings: opened.settings,
+    phases,
+    operations: rows.map(row => operationFrom(row, before.get(row.op_id))),
+  }
+}

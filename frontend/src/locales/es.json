@@ -71,8 +71,8 @@
   },
   "products": {
     "heading": "Productos",
-    "none": "Todavía no hay productos guardados. Empieza uno abajo.",
-    "unreachable": "La aplicación no pudo comunicarse con su backend. Revisa que esté en marcha y vuelve a cargar la página.",
+    "none": "Todavía no hay productos guardados. Empiece uno abajo.",
+    "unreachable": "La aplicación no pudo comunicarse con su backend. Revise que esté en marcha y vuelva a cargar la página.",
     "product": "Producto",
     "category": "Categoría",
     "version": "Versión más reciente",
@@ -84,7 +84,7 @@
       "released": "Liberada"
     },
     "newHeading": "Producto nuevo",
-    "newHelp": "Un producto empieza como versión 1, en borrador, con su primer paso en una fase. Los demás pasos llegan con el editor de pasos.",
+    "newHelp": "Un producto empieza como versión 1, en borrador, con su primer paso en una fase. Una vez guardado, el editor de pasos agrega los demás.",
     "name": "Nombre del producto",
     "categoryOptional": "Categoría (opcional)",
     "firstStep": "Primer paso",
@@ -96,7 +96,7 @@
       "bundle_handling": "Manejo de bulto"
     },
     "create": "Guardar versión 1",
-    "taken": "Ya existe un producto con la clave {key}. Elige otro nombre.",
+    "taken": "Ya existe un producto con la clave {key}. Elija otro nombre.",
     "back": "Todos los productos",
     "versions": "Versiones",
     "versionN": "Versión {n}",
@@ -104,12 +104,31 @@
     "basedOn": "Basada en la versión {n}",
     "step": "Paso",
     "operation": "Operación",
-    "nextHeading": "Guardar un cambio como versión {n}",
     "nextHelp": "La versión {shown} se queda como está. El cambio se guarda como versión {n}, basada en la versión {shown}.",
     "note": "Qué cambió y por qué",
     "saveNext": "Guardar como versión {n}",
     "phase": "Primera fase",
-    "pickPhase": "Elige una fase"
+    "pickPhase": "Elija una fase"
+  },
+  "editor": {
+    "open": "Editar pasos",
+    "download": "Descargar versión {n}",
+    "heading": "Pasos, a partir de la versión {n}",
+    "help": "Haga clic en una celda para cambiarla. Los predecesores son los identificadores de los pasos que van antes, separados por comas. Seleccione una fila para moverla o quitarla. Nada se guarda hasta que guarde la siguiente versión.",
+    "tools": "Herramientas de pasos",
+    "add": "Agregar un paso",
+    "moveUp": "Subir",
+    "moveDown": "Bajar",
+    "remove": "Quitar paso",
+    "id": "Id",
+    "phase": "Fase",
+    "pickKind": "Elija un tipo",
+    "predecessors": "Predecesores",
+    "thisSequence": "Esta secuencia",
+    "refused": "La versión {n} no se guardó. La revisión del archivo encontró:",
+    "notSent": "La versión {n} no se guardó:",
+    "ambiguous": "{step}: \"{raw}\" puede ser miles o un decimal. Escríbalo con punto si es decimal, o sin coma si son miles.",
+    "cancel": "Cancelar"
   },
   "phase": {
     "domain": {

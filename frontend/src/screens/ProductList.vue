@@ -7,6 +7,7 @@ import Field from '@/components/shared/Field.vue'
 import StatusChip from '@/components/shared/StatusChip.vue'
 import { Input } from '@/components/ui/input'
 import { api, ApiError, DEFAULT_SETTINGS, keyFrom, KINDS, PHASE_LISTS } from '@/lib/api'
+import { isAmbiguous } from '@/lib/steps'
 
 // The front door: every saved product with its newest version, and a new product saved as version 1.
 // A new product starts with one step in one phase, because a sequence file always holds at least one of each (format
@@ -29,10 +30,12 @@ const saving = ref(false)
 const saveErrors = ref<string[]>([])
 
 const key = computed(() => keyFrom(name.value))
-// A blank is never read as 0: the number must be typed.
+// A blank is never read as 0: the number must be typed. A comma that could be thousands or a decimal ("1,000") is
+// not read as either, and says so, as in the step editor.
+const basicAmbiguous = computed(() => isAmbiguous(basicText.value))
 const basic = computed(() => {
   const text = basicText.value.trim().replace(',', '.')
-  return text === '' || !/^\d+(\.\d+)?$/.test(text) ? null : Number(text)
+  return text === '' || basicAmbiguous.value || !/^\d+(\.\d+)?$/.test(text) ? null : Number(text)
 })
 const ready = computed(() => key.value !== '' && phase.value !== '' && firstStep.value.trim() !== ''
   && kind.value !== null && basic.value !== null)
@@ -157,6 +160,7 @@ onMounted(load)
         <Field v-slot="{ id }" :label="t('products.basicMinutes')">
           <Input :id="id" v-model="basicText" inputmode="decimal" autocomplete="off" />
         </Field>
+        <p v-if="basicAmbiguous" role="alert" class="text-destructive sm:col-span-2" data-testid="basic-ambiguous">{{ t('editor.ambiguous', { step: t('products.firstStep'), raw: basicText.trim() }) }}</p>
         <div class="flex flex-col gap-1 sm:col-span-2">
           <span id="kind-label" class="text-label">{{ t('products.kind') }}</span>
           <div class="seg self-start flex-wrap" role="group" aria-labelledby="kind-label">

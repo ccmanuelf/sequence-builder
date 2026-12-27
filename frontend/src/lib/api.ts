@@ -82,6 +82,8 @@ export const api = {
   versions: (key: string) => call<VersionRow[]>(`/api/products/${encodeURIComponent(key)}/versions`),
   version: (key: string, version: number) =>
     call<SequenceFile>(`/api/products/${encodeURIComponent(key)}/versions/${version}`),
+  // The saved file as a download, exactly the stored text. The page links to it, so the browser saves it as a file.
+  fileUrl: (key: string, version: number) => `/api/products/${encodeURIComponent(key)}/versions/${version}/file`,
   saveVersion: (key: string, content: SequenceContent, basedOnVersion: number | null) =>
     call<SequenceFile>(`/api/products/${encodeURIComponent(key)}/versions`, {
       method: 'POST',

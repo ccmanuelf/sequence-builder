@@ -55,6 +55,7 @@ def test_the_app_has_exactly_these_routes(site: Path, tmp_path: Path) -> None:
         ("/api/products/{key}/versions", ["GET"]),
         ("/api/products/{key}/versions", ["POST"]),
         ("/api/products/{key}/versions/{version}", ["GET"]),
+        ("/api/products/{key}/versions/{version}/file", ["GET"]),
         ("/api/session", ["GET"]),
     ]
 
