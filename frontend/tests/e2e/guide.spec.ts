@@ -17,6 +17,11 @@ const messages: Record<'en' | 'es', Messages> = {
   es: JSON.parse(readFileSync(new URL('../../src/locales/es.json', import.meta.url), 'utf-8')),
 }
 
+// vue-i18n writes a literal brace as {'{'} in the message file; the page shows the brace itself.
+function rendered(text: string) {
+  return text.replace(/\{'([^']*)'\}/g, '$1')
+}
+
 async function openIn(page: Page, language: 'en' | 'es') {
   await page.addInitScript(value => localStorage.setItem('language', value), language)
   await page.goto('/')
@@ -40,7 +45,7 @@ for (const language of ['en', 'es'] as const) {
       await expect(shown.getByRole('heading', { level: 3, name: section.title, exact: true })).toBeVisible()
       for (const [key, text] of Object.entries(section)) {
         if (/^p\d+$/.test(key) || key.startsWith('example'))
-          await expect(shown.getByText(text as string, { exact: true }), `${id}.${key}`).toBeVisible()
+          await expect(shown.getByText(rendered(text as string), { exact: true }), `${id}.${key}`).toBeVisible()
       }
     }
     const rows = Object.values((words.guide.sections.editor!.table as { rows: Record<string, { typed: string, shown: string }> }).rows)
