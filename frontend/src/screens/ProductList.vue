@@ -11,7 +11,8 @@ import { api, ApiError, DEFAULT_SETTINGS, keyFrom, KINDS, PHASE_LIST_NAMES } fro
 import { entryList, nameIn, phaseEntries } from '@/lib/lists'
 import { isAmbiguous } from '@/lib/steps'
 
-// The front door: every saved product with its newest version, and a new product saved as version 1.
+// The product list, one tap from the front door: every saved product with its newest version, and a new product saved
+// as version 1.
 // A new product starts with one step in one phase, because a sequence file always holds at least one of each (format
 // v1). The phase is picked from the built-in lists' newest versions (SPEC D5); the step is numbered 10, with id S10, as in the
 // format's own examples.

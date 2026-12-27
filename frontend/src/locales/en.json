@@ -108,7 +108,45 @@
     "note": "What changed, and why",
     "saveNext": "Save as version {n}",
     "phase": "First phase",
-    "pickPhase": "Pick a phase"
+    "pickPhase": "Pick a phase",
+    "release": "Release version {n}",
+    "releaseConfirm": "Release version {n}? The front door will then show this version to line leaders. Its steps stay as they are, and a release can't be undone.",
+    "releaseKeeps": "Release version {n}? The front door keeps showing version {m}, the newer release, and version {n} is kept as released too. Its steps stay as they are, and a release can't be undone.",
+    "releaseYes": "Yes, release version {n}",
+    "releaseNo": "Not now",
+    "releasedNow": "Version {n} is released. The front door now shows it.",
+    "releasedKept": "Version {n} is released. The front door still shows version {m}, the newer release."
+  },
+  "frontDoor": {
+    "heading": "Read a released product",
+    "lead": "Pick a product to see how long one piece takes, step by step. Only released versions are shown here.",
+    "toProducts": "Products and step editor",
+    "back": "Front door",
+    "none": "No product is released yet. Load the sample t-shirts to see how this screen reads, or build a product in \"Products and step editor\".",
+    "loadSamples": "Load the sample t-shirts",
+    "samplesHelp": "Two t-shirts from public studies, released, with their times as estimates.",
+    "product": "Product",
+    "pick": "Pick a product",
+    "option": "{name} · version {n}",
+    "perPiece": "Allowed minutes per piece",
+    "unit": "min",
+    "second": "{name}, version {n}, {count} steps",
+    "noPerPiece": "No step of this version is per piece, so there is no total per piece.",
+    "steps": "Steps in order",
+    "slowestHelp": "The three slowest steps per piece are marked; a tie at the third marks every step in it.",
+    "slowest": "Slowest",
+    "perBundle": "Per bundle, not in the total per piece"
+  },
+  "exports": {
+    "heading": "Export",
+    "group": "Export version {n}",
+    "named": "Export version {n} as {kind}",
+    "kind": {
+      "csv": "CSV",
+      "xlsx": "XLSX",
+      "pdf": "PDF",
+      "json": "JSON"
+    }
   },
   "editor": {
     "open": "Edit steps",
@@ -270,10 +308,16 @@
     "lead": "What each part of the app does, in one short section per feature built so far.",
     "back": "Back to the app",
     "sections": {
+      "frontDoor": {
+        "title": "The front door",
+        "p1": "The app opens on the front door, for reading a product on the floor. Pick a product: only released versions are offered, each product at its newest released version. The card shows its allowed minutes per piece. Under it are the steps in order with their allowed minutes, and the three slowest steps per piece are marked; a tie at the third marks every step in it. Steps per bundle are listed but left out of the total. \"See the math\" shows how each figure is worked out.",
+        "p2": "With no released product, \"Load the sample t-shirts\" saves both public sample studies as released products: each study's steps from the starter library, timed by estimate, with its SMV as allowed minutes at the default allowances. \"Products and step editor\" opens the other screens; \"Front door\" comes back.",
+        "example": "Example: the basic t-shirt sample, from Rahman, Baten, Hoque and Mahmud (2023), shows 6.8400025 allowed minutes per piece, 6.840 to 3 places, the study's total. Its slowest steps are steps 70, 110 and 120."
+      },
       "versions": {
         "title": "Products and numbered versions",
         "p1": "Each product is kept as numbered versions. A new product starts as version 1, a draft, with one step in one phase. Open a product to see its versions, newest first, and pick one to read it.",
-        "p2": "A saved version is never edited. A change to the version shown is saved as the next number after the newest, and it records the version it came from and your note on what changed. Every earlier version stays exactly as it was.",
+        "p2": "A saved version is never edited. A change to the version shown is saved as the next number after the newest, and it records the version it came from and your note on what changed. Every earlier version stays exactly as it was. A draft's one change is its release, by its button and a confirmation: its steps stay as they are, and the front door then offers it.",
         "p3": "The data is kept in one database file on this computer only; the README names the file. The features built so far send nothing off this computer.",
         "p4": "Solo mode: the app runs on your own computer with no sign-in, and its one user is Admin."
       },
@@ -323,6 +367,12 @@
         "p1": "\"Download version N\" saves the version shown as its sequence file: one JSON file, exactly as it was stored, with the product's key and the version number in its name.",
         "p2": "Every saved version passed the file check, so the file reads in any app that reads the sequence format (version 1), such as ALB-SAM, the line balancing app. It holds the steps with their basic minutes and the settings each reader needs.",
         "p3": "Downloading changes nothing: the version stays as it is, and you can download it again at any time."
+      },
+      "exports": {
+        "title": "Exports",
+        "p1": "The front door and a version's screen export the version shown as CSV, XLSX or PDF, with headings in the language on screen; the front door also offers its sequence file as JSON, exactly as stored. Each lists every step with its system or method, basic minutes, allowance factor and allowed minutes, then the total per piece, under the version's pace level, speed term and allowances. Steps timed by different systems sit side by side.",
+        "p2": "The figures are the ones the page shows, from the same calculation, with every digit. CSV and XLSX write them with a decimal point; a spreadsheet set to a decimal comma may need its import set to a point. The PDF uses the decimal mark of its language; a character its fonts lack shows as ?, and the other exports keep it. Exporting changes nothing.",
+        "example": "Example: the basic t-shirt sample's first step, S10, exports with 0.23304 basic minutes, allowance factor 1.15 and 0.267996 allowed minutes. Its total per piece is 5.75877 basic and 6.8400025 allowed minutes."
       },
       "allowances": {
         "title": "Allowances and the math view",

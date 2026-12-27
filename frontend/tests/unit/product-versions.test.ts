@@ -32,6 +32,7 @@ const minutes: VersionMinutes = {
     { op_id: 'S30', kind: 'bundle_handling', time_basis: 'per_bundle', basic_min: '0.5', machine_run_min: null, machine_delay_applies: false, allowance_factor: '1.15', allowed_min: '0.575' },
   ],
   per_piece_total: { op_ids: ['S10', 'S20'], basic_min: '0.7', allowed_min: '0.83' },
+  slowest: [],
   coded: {},
 }
 
@@ -105,9 +106,121 @@ describe('the product screen\'s minutes', () => {
     expect(host.querySelector('[data-testid="math-view"]')).toBeNull()
   })
 
+  it('links the version\'s CSV, XLSX and PDF exports beside its file', async () => {
+    const { host } = await mountScreen()
+    const links = [...host.querySelectorAll<HTMLAnchorElement>('[data-testid="export-links"] a')]
+      .map(link => [link.getAttribute('aria-label'), link.getAttribute('href')])
+    expect(links).toEqual([
+      ['Export version 1 as CSV', '/api/products/tee/versions/1/export/csv?lang=en'],
+      ['Export version 1 as XLSX', '/api/products/tee/versions/1/export/xlsx?lang=en'],
+      ['Export version 1 as PDF', '/api/products/tee/versions/1/export/pdf?lang=en'],
+    ])
+  })
+
   it('shows the figures with a decimal comma in Spanish', async () => {
     const { host } = await mountScreen('es')
     expect(row(host, 'S10').slice(3)).toEqual(['Por pieza', '0,5', '0,25', '0,6'])
     expect(clean(host.querySelector('[data-testid="math-button"]')!)).toBe('Ver el cálculo')
+  })
+})
+
+// Releasing a version from this screen (SPEC D2). The backend is a small stand-in that keeps the versions' statuses,
+// so the screen shows what it would read back; the release's own rules are checked in backend/tests/test_release.py.
+describe('releasing the version shown', () => {
+  function releasingBackend(role: string, statuses: Record<number, 'draft' | 'released'>) {
+    const fileOf = (version: number) => ({ ...file, sequence: { ...file.sequence, version, based_on_version: version === 1 ? null : version - 1, status: statuses[version] } })
+    return vi.fn(async (path: string, init?: RequestInit) => {
+      const ok = (body: unknown) => new Response(JSON.stringify(body), { status: 200 })
+      if (path === '/api/session')
+        return ok({ mode: 'solo', role })
+      if (path === '/api/products/tee/versions')
+        return ok(Object.keys(statuses).map(Number).sort((a, b) => b - a).map(version => ({ version, based_on_version: null, status: statuses[version], note: null, saved_at: file.created_at })))
+      const match = /^\/api\/products\/tee\/versions\/(\d+)(\/minutes|\/release)?$/.exec(path)
+      if (match && statuses[Number(match[1])]) {
+        const version = Number(match[1])
+        if (match[2] === '/minutes')
+          return ok(minutes)
+        if (match[2] === '/release') {
+          expect(init?.method).toBe('POST')
+          statuses[version] = 'released'
+        }
+        return ok(fileOf(version))
+      }
+      return new Response('{}', { status: 404 })
+    })
+  }
+
+  async function mountWith(fetched: ReturnType<typeof releasingBackend>, locale: 'en' | 'es' = 'en') {
+    i18n.global.locale.value = locale
+    vi.stubGlobal('fetch', fetched)
+    const host = document.createElement('div')
+    document.body.append(host)
+    const app = createApp({ render: () => h(ProductVersions, { productKey: 'tee' }) }).use(i18n)
+    app.mount(host)
+    unmount = () => app.unmount()
+    await settle()
+    return host
+  }
+
+  const button = (host: HTMLElement, name: string) => [...host.querySelectorAll('button')].find(b => clean(b) === name)
+
+  it('asks once, saying the front door will show the version, then releases it and shows it released', async () => {
+    const statuses: Record<number, 'draft' | 'released'> = { 1: 'draft' }
+    const fetched = releasingBackend('admin', statuses)
+    const host = await mountWith(fetched)
+    button(host, 'Release version 1')!.click()
+    await settle()
+    expect(fetched.mock.calls.some(call => String(call[0]).endsWith('/release'))).toBe(false)
+    expect(clean(host.querySelector('[data-testid="release-confirm"] p')!))
+      .toBe('Release version 1? The front door will then show this version to line leaders. Its steps stay as they are, and a release can\'t be undone.')
+    expect(button(host, 'Release version 1')).toBeUndefined()
+
+    button(host, 'Yes, release version 1')!.click()
+    await settle()
+    expect(fetched.mock.calls.filter(call => String(call[0]).endsWith('/release')).map(call => call[0]))
+      .toEqual(['/api/products/tee/versions/1/release'])
+    expect(statuses[1]).toBe('released')
+    expect(clean(host.querySelector('[data-testid="release-done"]')!)).toBe('Version 1 is released. The front door now shows it.')
+    expect(clean(host.querySelector('[data-slot="status-chip"]')!)).toBe('Released')
+    expect(host.querySelector('[data-testid="release-confirm"]')).toBeNull()
+    expect(host.querySelector('[data-testid="release-button"]')).toBeNull()
+  })
+
+  it('sends nothing on "Not now"', async () => {
+    const fetched = releasingBackend('admin', { 1: 'draft' })
+    const host = await mountWith(fetched)
+    button(host, 'Release version 1')!.click()
+    await settle()
+    button(host, 'Not now')!.click()
+    await settle()
+    expect(host.querySelector('[data-testid="release-confirm"]')).toBeNull()
+    expect(button(host, 'Release version 1')).toBeDefined()
+    expect(fetched.mock.calls.some(call => String(call[0]).endsWith('/release'))).toBe(false)
+  })
+
+  it('says the newer release stays on the front door when an older draft is released', async () => {
+    const host = await mountWith(releasingBackend('admin', { 1: 'draft', 2: 'released' }))
+    button(host, 'Version 1')!.click()
+    await settle()
+    button(host, 'Release version 1')!.click()
+    await settle()
+    expect(clean(host.querySelector('[data-testid="release-confirm"] p')!))
+      .toBe('Release version 1? The front door keeps showing version 2, the newer release, and version 1 is kept as released too. Its steps stay as they are, and a release can\'t be undone.')
+  })
+
+  it('offers no release on a released version, nor to a session that may not release', async () => {
+    expect((await mountWith(releasingBackend('admin', { 1: 'released' }))).querySelector('[data-testid="release-button"]')).toBeNull()
+    unmount?.()
+    expect((await mountWith(releasingBackend('creator', { 1: 'draft' }))).querySelector('[data-testid="release-button"]')).toBeNull()
+  })
+
+  it('asks in Spanish, with usted', async () => {
+    const host = await mountWith(releasingBackend('admin', { 1: 'draft' }), 'es')
+    button(host, 'Liberar la versión 1')!.click()
+    await settle()
+    expect(clean(host.querySelector('[data-testid="release-confirm"] p')!))
+      .toBe('¿Liberar la versión 1? La pantalla de inicio mostrará entonces esta versión a los líderes de línea. Sus pasos se quedan como están, y una liberación no se puede deshacer.')
+    expect(button(host, 'Sí, liberar la versión 1')).toBeDefined()
+    expect(button(host, 'Ahora no')).toBeDefined()
   })
 })

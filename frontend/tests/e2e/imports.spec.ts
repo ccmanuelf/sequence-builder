@@ -10,7 +10,7 @@ import { wideElements } from './helpers'
 const fixture = (name: string) => fileURLToPath(new URL(`../../../backend/tests/fixtures/handoff/${name}.json`, import.meta.url))
 
 async function newProduct(page: Page, name: string) {
-  await page.goto('/')
+  await page.goto('/#products')
   await page.getByLabel('Product name').fill(name)
   await page.getByLabel('First phase').selectOption('assembly')
   await page.getByLabel('First step').fill('Join shoulders')
@@ -86,7 +86,7 @@ test.describe('at phone width', () => {
 
   test('the import and the material list do not scroll the page sideways, in Spanish', async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('language', 'es'))
-    await page.goto('/')
+    await page.goto('/#products')
     await page.getByLabel('Nombre del producto').fill('Camisa importada de bordado')
     await page.getByLabel('Primera fase').selectOption('assembly')
     await page.getByLabel('Primer paso').fill('Unir hombros')

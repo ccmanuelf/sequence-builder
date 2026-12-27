@@ -63,6 +63,8 @@ registry and PyPI; the pages themselves were not opened from the session that wr
 | `fastapi` | `backend/requirements.in` | 0.162.0 | https://fastapi.tiangolo.com/ |
 | `uvicorn` | `backend/requirements.in` | 0.54.0 | https://uvicorn.dev/ |
 | `jsonschema` | `backend/requirements.in` | 4.26.0 | https://python-jsonschema.readthedocs.io/en/stable/ |
+| `openpyxl` | `backend/requirements.in` | 3.1.5 | https://openpyxl.readthedocs.io/en/stable/ |
+| `fpdf2` | `backend/requirements.in` | 2.9.0 | https://py-pdf.github.io/fpdf2/ |
 | `pytest` | `backend/requirements-dev.in` | 9.1.1 | https://docs.pytest.org/en/latest/ |
 
 ## Exempt

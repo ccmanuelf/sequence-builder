@@ -4,6 +4,12 @@
 
 export interface Session { mode: 'solo' | 'team', role: 'reader' | 'creator' | 'poweruser' | 'admin' }
 
+// Who may release a version (SPEC D2): a PowerUser or an Admin; a Creator saves drafts. The page's one check, beside
+// the backend's own (backend/app/main.py, may_release), and where team mode's role check goes (SB11).
+export function mayRelease(session: Session | null) {
+  return session !== null && (session.role === 'poweruser' || session.role === 'admin')
+}
+
 export interface ProductRow {
   key: string
   product_name: string
@@ -11,6 +17,24 @@ export interface ProductRow {
   latest_version: number
   status: 'draft' | 'released'
 }
+
+// A product the front door offers, with its newest released version (GET /api/released).
+export interface ReleasedRow {
+  key: string
+  product_name: string
+  category: string | null
+  version: number
+}
+
+// The sample sequences' keys (backend/app/samples.py): both public t-shirt studies, loaded together.
+export const SAMPLE_KEYS = ['sample-basic-t-shirt', 'sample-placket-t-shirt'] as const
+
+// What loading the samples did (POST /api/samples): the keys it saved, and those already here, left as they were.
+export interface SamplesLoaded { loaded: string[], present: string[] }
+
+// The exports of a version besides its sequence file (backend/app/exports.py), and the languages their headings take.
+export const EXPORT_KINDS = ['csv', 'xlsx', 'pdf'] as const
+export type ExportKind = typeof EXPORT_KINDS[number]
 
 export interface VersionRow {
   version: number
@@ -134,6 +158,9 @@ export interface VersionMinutes {
   machine_delay_decimal: string
   steps: StepMinutes[]
   per_piece_total: { op_ids: string[], basic_min: string, allowed_min: string } | null
+  // The slowest steps per piece, for the front door: those whose allowed minutes are at least the third highest, a tie
+  // at the cut included (backend/app/main.py, slowest).
+  slowest: string[]
   // Each coded step's codes, worked out again against the newest library, and whether they still give the stored
   // TMU and basic minutes (backend/app/main.py, coded_steps).
   coded: Record<string, CodedStep>
@@ -345,6 +372,15 @@ export const api = {
     call<VersionMinutes>(`/api/products/${encodeURIComponent(key)}/versions/${version}/minutes`),
   // The saved file as a download, exactly the stored text. The page links to it, so the browser saves it as a file.
   fileUrl: (key: string, version: number) => `/api/products/${encodeURIComponent(key)}/versions/${version}/file`,
+  // The version as CSV, XLSX or PDF, with headings in the language given. The page links to it, as to the file.
+  exportUrl: (key: string, version: number, kind: ExportKind, lang: string) =>
+    `/api/products/${encodeURIComponent(key)}/versions/${version}/export/${kind}?lang=${lang === 'es' ? 'es' : 'en'}`,
+  // A draft released (SPEC D2): the same file with its status released, which the front door then offers. A version
+  // already released comes back as it is.
+  release: (key: string, version: number) =>
+    call<SequenceFile>(`/api/products/${encodeURIComponent(key)}/versions/${version}/release`, { method: 'POST' }),
+  released: () => call<ReleasedRow[]>('/api/released'),
+  loadSamples: () => call<SamplesLoaded>('/api/samples', { method: 'POST' }),
   libraries: () => call<LibraryRow[]>('/api/libraries'),
   // The library file's bytes, sent as they are: the backend reads and checks the file itself.
   loadLibrary: async (file: Blob) => {

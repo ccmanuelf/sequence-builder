@@ -272,7 +272,7 @@ describe('the step editor with an imported step', () => {
 
 describe('the material list on the product screen', () => {
   it('shows each line with its quantity per piece, its step and its calculator', async () => {
-    const minutes: VersionMinutes = { allowance_form: 'add-on', personal_fatigue_percent: '15', machine_delay_percent: '5', personal_fatigue_decimal: '0.15', machine_delay_decimal: '0.05', steps: [], per_piece_total: null, coded: {} }
+    const minutes: VersionMinutes = { allowance_form: 'add-on', personal_fatigue_percent: '15', machine_delay_percent: '5', personal_fatigue_decimal: '0.15', machine_delay_decimal: '0.05', steps: [], per_piece_total: null, slowest: [], coded: {} }
     const answers: Record<string, unknown> = {
       '/api/products/tee/versions': [{ version: 2, based_on_version: 1, status: 'draft', note: null, saved_at: opened.created_at }],
       '/api/products/tee/versions/2': opened,
@@ -303,6 +303,7 @@ describe('the math view of an imported step', () => {
       allowance_form: 'add-on', personal_fatigue_percent: '15', machine_delay_percent: '5', personal_fatigue_decimal: '0.15', machine_delay_decimal: '0.05',
       steps: [{ op_id: 'S20', kind: 'machine_held', time_basis: 'per_piece', basic_min: '2.2777777777777777', machine_run_min: null, machine_delay_applies: true, allowance_factor: '1.2', allowed_min: '2.73333333333333324' }],
       per_piece_total: null,
+      slowest: [],
       coded: {},
     }
     const host = document.createElement('div')
@@ -323,6 +324,7 @@ describe('the math view of an imported step', () => {
       allowance_form: 'add-on', personal_fatigue_percent: '15', machine_delay_percent: '5', personal_fatigue_decimal: '0.15', machine_delay_decimal: '0.05',
       steps: [{ op_id: 'S30', kind: 'manual', time_basis: 'per_piece', basic_min: '0.9', machine_run_min: null, machine_delay_applies: false, allowance_factor: '1.15', allowed_min: '1.035' }],
       per_piece_total: null,
+      slowest: [],
       coded: {},
       imported: { S30: { calculator: harness, allowance_included: true } },
     }

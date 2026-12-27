@@ -24,7 +24,7 @@ function rendered(text: string) {
 
 async function openIn(page: Page, language: 'en' | 'es') {
   await page.addInitScript(value => localStorage.setItem('language', value), language)
-  await page.goto('/')
+  await page.goto('/#products')
   const button = page.getByRole('button', { name: messages[language].guide.button, exact: true })
   await expect(button).toHaveAttribute('aria-pressed', 'false')
   await button.click()
@@ -66,7 +66,7 @@ for (const language of ['en', 'es'] as const) {
 }
 
 test('steps added but not saved are still in the editor after the guide is read', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#products')
   await page.getByLabel('Product name').fill('Guide tee')
   await page.getByLabel('First phase').selectOption('assembly')
   await page.getByLabel('First step').fill('Join shoulders')

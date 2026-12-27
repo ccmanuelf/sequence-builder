@@ -7,7 +7,7 @@ import { wideElements } from './helpers'
 // makes its own product, so the tests don't depend on each other.
 
 async function newProduct(page: Page, name: string) {
-  await page.goto('/')
+  await page.goto('/#products')
   await page.getByLabel('Product name').fill(name)
   await page.getByLabel('First phase').selectOption('assembly')
   await page.getByLabel('First step').fill('Join shoulders')
@@ -188,7 +188,7 @@ test('a comma before exactly three digits is refused on the page, naming the ste
 
 test('in Spanish the editor shows minutes with a decimal comma, as the table does', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('language', 'es'))
-  await page.goto('/')
+  await page.goto('/#products')
   await page.getByLabel('Nombre del producto').fill('Camisa coma')
   await page.getByLabel('Primera fase').selectOption('assembly')
   await page.getByLabel('Primer paso').fill('Unir hombros')
@@ -218,7 +218,7 @@ test.describe('at phone width', () => {
 
   test('the editor does not scroll the page sideways, in Spanish', async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('language', 'es'))
-    await page.goto('/')
+    await page.goto('/#products')
     await page.getByLabel('Nombre del producto').fill('Camisa con editor de pasos')
     await page.getByLabel('Primera fase').selectOption('assembly')
     await page.getByLabel('Primer paso').fill('Unir hombros con costura de seguridad')

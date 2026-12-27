@@ -2,15 +2,15 @@
 
 import os
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from decimal import Decimal
 
-from fastapi import Body, FastAPI, HTTPException, Request
+from fastapi import Body, FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from app import builtin_lists, codes, handoff
+from app import builtin_lists, codes, exports, handoff
 from app.allowances import exact, minutes
 from app.libraries import SYSTEMS, LibraryError, read_library
 from app.sequence_file import MAX_FILE_BYTES, SequenceFileError, read_sequence
@@ -19,6 +19,31 @@ from app.storage import Conflict, NotFound, Storage
 FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 # The database file. SEQUENCE_BUILDER_DB moves it, as the browser tests do to start from an empty one.
 DEFAULT_DB = Path(__file__).resolve().parents[1] / "data" / "sequence-builder.db"
+# How many slowest steps the front door marks. SPEC S1 names the slowest steps and no count: three is the agent's
+# call, 2026-12-27, reversible here.
+SLOWEST_COUNT = 3
+# Who may release a version (SPEC D2): a PowerUser or an Admin; a Creator saves drafts.
+RELEASERS = frozenset({"poweruser", "admin"})
+
+
+def current_session() -> dict[str, str]:
+    """Who is using the app. Solo mode, the only mode so far: the app runs on its user's own machine, with no
+    sign-in, and that one user is Admin."""
+    return {"mode": "solo", "role": "admin"}
+
+
+def may_release(session: dict[str, str]) -> bool:
+    """Whether this session may release a version: the one check the release route makes, and where the role check
+    of team mode (SB11) goes. In solo mode its one user is Admin, so it may. A version is released only through the
+    release route: a save or an import stores a new version as a draft whatever status it sends (as_draft). The one
+    exception is the samples route, whose two samples are saved released so the front door has something to show
+    (SPEC D1, D4; app/samples.py)."""
+    return session["role"] in RELEASERS
+
+
+def as_draft(content: dict[str, Any]) -> dict[str, Any]:
+    """The content a save or an import sends, with its status draft: the release route alone releases (may_release)."""
+    return {**content, "sequence": {**content["sequence"], "status": "draft"}}
 
 
 def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None) -> FastAPI:
@@ -56,8 +81,7 @@ def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None)
 
     @app.get("/api/session")
     def session() -> dict[str, str]:
-        # Solo mode: the app runs on its user's own machine, with no sign-in, and that one user is Admin.
-        return {"mode": "solo", "role": "admin"}
+        return current_session()
 
     @app.get("/api/products")
     def products() -> list[dict[str, Any]]:
@@ -74,7 +98,7 @@ def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None)
         if content["sequence"].get("key") != key:
             raise HTTPException(status_code=422, detail="content.sequence.key must match the address")
         try:
-            return storage.save_version(content, based_on)
+            return storage.save_version(as_draft(content), based_on)
         except NotFound as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         except Conflict as exc:
@@ -105,11 +129,34 @@ def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None)
             raise HTTPException(status_code=422, detail="file: the hand-off file's text is missing")
         read = handoff.read_handoff(file)
         try:
-            return storage.save_version(content, based_on, read, body.get("work"), body.get("materials"))
+            return storage.save_version(as_draft(content), based_on, read, body.get("work"), body.get("materials"))
         except NotFound as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         except Conflict as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @app.post("/api/products/{key}/versions/{version}/release")
+    def release(key: str, version: int) -> JSONResponse:
+        # The version view's "Release" (SPEC D2). Its file keeps every step and figure; only its status becomes
+        # released. A version already released is answered as it is, unchanged.
+        if not may_release(current_session()):
+            raise HTTPException(status_code=403, detail="only a PowerUser or an Admin releases a version")
+        try:
+            data, _changed = storage.release(key, version)
+        except NotFound as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        return JSONResponse(content=data)
+
+    @app.get("/api/released")
+    def released() -> list[dict[str, Any]]:
+        # The front door's products: each with its newest released version (SPEC S1).
+        return storage.released()
+
+    @app.post("/api/samples")
+    def load_samples() -> JSONResponse:
+        # The two sample sequences (app/samples.py), each saved as version 1, released, unless already here.
+        loaded, present = storage.load_samples()
+        return JSONResponse(status_code=201 if loaded else 200, content={"loaded": loaded, "present": present})
 
     @app.get("/api/products/{key}/versions")
     def versions(key: str) -> list[dict[str, Any]]:
@@ -137,6 +184,19 @@ def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None)
         return Response(content=text, media_type="application/json",
                         headers={"content-disposition": f'attachment; filename="{key}-v{version}.json"'})
 
+    @app.get("/api/products/{key}/versions/{version}/export/{kind}")
+    def version_export(key: str, version: int, kind: Literal["csv", "xlsx", "pdf"],
+                       lang: Literal["en", "es"] = Query("en")) -> Response:
+        try:
+            text = storage.version_file(key, version)
+        except NotFound as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        # The same figures the minutes route gives (app/allowances.py, minutes), laid out as a file (app/exports.py).
+        data = read_sequence(text)
+        body = exports.export(kind, data, minutes(data), lang)
+        return Response(content=body, media_type=exports.MEDIA[kind],
+                        headers={"content-disposition": f'attachment; filename="{key}-v{version}.{kind}"'})
+
     @app.get("/api/products/{key}/versions/{version}/minutes")
     def version_minutes(key: str, version: int) -> dict[str, Any]:
         try:
@@ -146,6 +206,7 @@ def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None)
         # Allowed minutes are worked out here, from the stored basic minutes and settings, never stored (SPEC AC4).
         data = read_sequence(text)
         answer = minutes(data)
+        answer["slowest"] = slowest(answer)
         answer["coded"] = coded_steps(data)
         # Each step imported from a calculator, for the math view: its calculator, and whether the calculator's figure
         # is the step's allowed minutes, its own allowance included (app/handoff.py, figure_is_allowed).
@@ -153,6 +214,18 @@ def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None)
                                             "allowance_included": handoff.figure_is_allowed(op["calculator"]["name"])}
                               for op in data["operations"] if op["method"] == "calculator"}
         return answer
+
+    def slowest(answer: dict[str, Any]) -> list[str]:
+        """The slowest steps per piece, for the front door (SPEC S1): those whose allowed minutes are at least the
+        SLOWEST_COUNT-th highest, so a tie at the cut marks every step in it. Steps per bundle are left out: their
+        minutes are per bundle, not per piece. Listed in the file's order."""
+        per_piece = [(step["op_id"], Decimal(step["allowed_min"])) for step in answer["steps"]
+                     if step["time_basis"] == "per_piece"]
+        if not per_piece:
+            return []
+        ranked = sorted((allowed for _, allowed in per_piece), reverse=True)
+        cut = ranked[min(SLOWEST_COUNT, len(ranked)) - 1]
+        return [op_id for op_id, allowed in per_piece if allowed >= cut]
 
     def coded_steps(data: dict[str, Any]) -> dict[str, Any]:
         """Each coded step's codes worked out again against the newest library, for the math view, and whether they

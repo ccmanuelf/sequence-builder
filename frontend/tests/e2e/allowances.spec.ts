@@ -80,7 +80,7 @@ async function pick(page: Page, opId: string, col: string, value: string) {
 // A product with a machine step of 0.5 basic minutes (S10) and a manual step of 0.2 (S20), saved as version 2 with
 // both allowances at 0, so the change to 15 and 5 that follows is one the page makes.
 async function twoSteps(page: Page, w: Words, name: string) {
-  await page.goto('/')
+  await page.goto('/#products')
   await page.getByLabel(w.name).fill(name)
   await page.getByLabel(w.phase).selectOption('assembly')
   await page.getByLabel(w.first).fill('Join shoulders')

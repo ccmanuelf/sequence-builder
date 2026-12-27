@@ -64,8 +64,12 @@ def test_the_app_has_exactly_these_routes(site: Path, tmp_path: Path) -> None:
         ("/api/products/{key}/versions", ["GET"]),
         ("/api/products/{key}/versions", ["POST"]),
         ("/api/products/{key}/versions/{version}", ["GET"]),
+        ("/api/products/{key}/versions/{version}/export/{kind}", ["GET"]),
         ("/api/products/{key}/versions/{version}/file", ["GET"]),
         ("/api/products/{key}/versions/{version}/minutes", ["GET"]),
+        ("/api/products/{key}/versions/{version}/release", ["POST"]),
+        ("/api/released", ["GET"]),
+        ("/api/samples", ["POST"]),
         ("/api/session", ["GET"]),
         ("/api/starter-steps/basic", ["POST"]),
     ]
