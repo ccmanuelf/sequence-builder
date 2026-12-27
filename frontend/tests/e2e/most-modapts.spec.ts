@@ -125,6 +125,8 @@ async function twoCodedSteps(page: Page, w: Words, name: string, libraries: stri
 
   await page.getByLabel(w.load).setInputFiles(models(`${libraries} models`))
   await expect(page.getByTestId('library-message')).toHaveText(w.loaded(`${libraries} models`))
+  // The message shows before the panel re-enables its file input, so wait for the input before the second file.
+  await expect(page.getByTestId('library-file')).toBeEnabled()
   await page.getByLabel(w.load).setInputFiles(chart(`${libraries} chart`))
   await expect(page.getByTestId('library-message')).toHaveText(w.loaded(`${libraries} chart`))
 
