@@ -5,7 +5,7 @@ import { expect, test } from '@playwright/test'
 // next number with based_on_version. Each test makes its own product, so the tests don't depend on each other.
 
 async function newProduct(page: Page, name: string, step: string, minutes: string) {
-  await page.goto('/')
+  await page.goto('/#products')
   await page.getByLabel('Product name').fill(name)
   await page.getByLabel('First phase').selectOption('assembly')
   await page.getByLabel('First step').fill(step)
@@ -65,7 +65,9 @@ test('the product list shows the newest version and opens it', async ({ page }) 
 
 test('a name already taken is refused in words, and nothing new is saved', async ({ page }) => {
   await newProduct(page, 'Tee four', 'Join shoulders', '0.25')
-  await page.goto('/')
+  // Already at /#products: going to the same address changes nothing, so reload for an empty form.
+  await page.goto('/#products')
+  await page.reload()
   await page.getByLabel('Product name').fill('Tee four')
   await page.getByLabel('First phase').selectOption('hemming')
   await page.getByLabel('First step').fill('Another step')
@@ -78,7 +80,7 @@ test('a name already taken is refused in words, and nothing new is saved', async
 })
 
 test('a blank number is never read as 0, and nothing is picked for the user: the button waits', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#products')
   const save = page.getByRole('button', { name: 'Save version 1' })
   await page.getByLabel('Product name').fill('Tee five')
   await page.getByLabel('First step').fill('Join shoulders')
@@ -96,7 +98,7 @@ test('a blank number is never read as 0, and nothing is picked for the user: the
 })
 
 test('solo mode: the one user is Admin, with no sign-in', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#products')
   await expect(page.getByTestId('session')).toHaveText('Solo mode · Admin')
   await expect(page.getByRole('textbox', { name: /password/i })).toHaveCount(0)
 })
@@ -106,7 +108,7 @@ test.describe('at phone width', () => {
 
   test('neither screen scrolls sideways, in Spanish, with products saved', async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('language', 'es'))
-    await page.goto('/')
+    await page.goto('/#products')
     await page.getByLabel('Nombre del producto').fill('Camisa de manga larga con aletilla')
     await page.getByLabel('Primera fase').selectOption('assembly')
     await page.getByLabel('Primer paso').fill('Unir hombros con costura de seguridad')

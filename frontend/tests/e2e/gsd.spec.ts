@@ -78,7 +78,7 @@ const spanish: Words = {
 
 // A product with one machine step of 0.5 typed minutes, its editor open.
 async function newProduct(page: Page, w: Words, name: string) {
-  await page.goto('/')
+  await page.goto('/#products')
   await page.getByLabel(w.name).fill(name)
   await page.getByLabel(w.phase).selectOption('assembly')
   await page.getByLabel(w.first).fill('Fold and place label')

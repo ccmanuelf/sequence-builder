@@ -1,9 +1,10 @@
 """Saved sequences and loaded time-system libraries in SQLite.
 
 One row per saved version, each holding the sequence file it was saved as. A saved version is never edited (SPEC
-AC1). No code here updates or deletes a row, and three triggers refuse an UPDATE, a DELETE and a second row with the
-same product and number (which is how INSERT OR REPLACE would overwrite one). A change saves the next number, with
-`based_on_version` naming the version it came from.
+AC1): a change saves the next number, with `based_on_version` naming the version it came from. The one change a row
+takes is its release (SPEC D2): a draft's file becomes the same file with its status released, once, and never back.
+`release` is the only code that updates a row, and nothing deletes one. Three triggers refuse any other UPDATE, a
+DELETE and a second row with the same product and number (which is how INSERT OR REPLACE would overwrite one).
 
 Libraries are kept the same way: one row per library loaded, never edited, removed or replaced. A library with the
 name and version of a stored one is the same library when its content is the same, and refused otherwise. The newest
@@ -22,7 +23,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from app import builtin_lists, codes, handoff, libraries
+from app import builtin_lists, codes, handoff, libraries, samples
 from app.sequence_file import SequenceFileError, read_sequence, write_sequence
 
 SCHEMA = """
@@ -34,8 +35,17 @@ CREATE TABLE IF NOT EXISTS version (
     file TEXT NOT NULL,
     PRIMARY KEY (product_key, version)
 );
-CREATE TRIGGER IF NOT EXISTS version_is_never_edited BEFORE UPDATE ON version
-BEGIN SELECT RAISE(ABORT, 'a saved version is never edited'); END;
+DROP TRIGGER IF EXISTS version_is_never_edited;
+CREATE TRIGGER IF NOT EXISTS version_changes_only_by_release BEFORE UPDATE ON version
+WHEN NOT (
+    NEW.product_key IS OLD.product_key AND NEW.version IS OLD.version
+    AND NEW.based_on_version IS OLD.based_on_version AND NEW.saved_at IS OLD.saved_at
+    AND json_valid(NEW.file)
+    AND json_extract(OLD.file, '$.sequence.status') = 'draft'
+    AND json_extract(NEW.file, '$.sequence.status') = 'released'
+    AND json(json_set(NEW.file, '$.sequence.status', 'draft')) = json(OLD.file)
+)
+BEGIN SELECT RAISE(ABORT, 'a saved version is never edited; releasing a draft is the one change it takes'); END;
 CREATE TRIGGER IF NOT EXISTS version_is_never_removed BEFORE DELETE ON version
 BEGIN SELECT RAISE(ABORT, 'a saved version is never removed'); END;
 CREATE TRIGGER IF NOT EXISTS version_is_never_replaced BEFORE INSERT ON version
@@ -253,6 +263,68 @@ class Storage:
                 "status": sequence["status"],
             })
         return result
+
+    def released(self) -> list[dict[str, Any]]:
+        """Each product that has a released version, with its newest released version: what the front door offers
+        (SPEC S1). A product whose versions are all drafts is left out."""
+        with self._connect() as db:
+            rows = db.execute("SELECT product_key, file FROM version ORDER BY product_key, version DESC").fetchall()
+        result, seen = [], set()
+        for key, text in rows:
+            if key in seen:
+                continue
+            sequence = read_sequence(text)["sequence"]
+            if sequence["status"] != "released":
+                continue
+            seen.add(key)
+            result.append({"key": key, "product_name": sequence["product_name"], "category": sequence.get("category"),
+                           "version": sequence["version"]})
+        return result
+
+    def release(self, key: str, version: int) -> tuple[dict[str, Any], bool]:
+        """Release a saved version (SPEC D2): its file becomes the same file with its status released, nothing else
+        changed, and the front door then offers it when it is the product's newest released version. Returns the file
+        and whether this call released it; a version already released is left as it is (releasing is one-way, and a
+        second release changes nothing). Earlier releases of the product stay released, as its history."""
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                row = db.execute(
+                    "SELECT file FROM version WHERE product_key = ? AND version = ?", (key, version)
+                ).fetchone()
+                if row is None:
+                    raise NotFound(f"product {key!r} has no version {version}")
+                data = read_sequence(row[0])
+                changed = data["sequence"]["status"] != "released"
+                if changed:
+                    data["sequence"]["status"] = "released"
+                    text = write_sequence(data)
+                    # The trigger refuses this UPDATE unless it changes the status from draft to released and nothing
+                    # else in the row or its file.
+                    db.execute("UPDATE version SET file = ? WHERE product_key = ? AND version = ?", (text, key, version))
+                    data = read_sequence(text)
+                db.execute("COMMIT")
+            except BaseException:
+                db.execute("ROLLBACK")
+                raise
+        return data, changed
+
+    def load_samples(self) -> tuple[list[str], list[str]]:
+        """Save each sample sequence (app/samples.py) not yet here as its product's version 1, released. Returns the
+        keys loaded and the keys already present, which are left as they are."""
+        present = {row["key"] for row in self.products()}
+        loaded = []
+        for sample in samples.SAMPLES:
+            if sample["key"] in present:
+                continue
+            try:
+                self.save_version(samples.content(sample), None)
+            except Conflict:
+                # Saved by another request meanwhile: present, not loaded here.
+                present.add(sample["key"])
+                continue
+            loaded.append(sample["key"])
+        return loaded, [key for key in samples.KEYS if key in present]
 
     def versions(self, key: str) -> list[dict[str, Any]]:
         """The product's versions, newest first."""

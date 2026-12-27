@@ -1,8 +1,11 @@
 # Sequence builder
 
 Build and version manufacturing operation sequences: the steps, their order and their times.
-The app is being built in pieces, in the order the build plan sets. So far: the shared sequence file format; the
-products screen, where a product is saved as numbered versions in a local database; and the step editor, where the
+The app is being built in pieces, in the order the build plan sets. So far: the front door, the app's first screen,
+where a line leader picks a released product (each at its newest released version) and reads its allowed minutes per
+piece, its steps in order with their allowed minutes and its three slowest steps per piece marked (a tie at the third
+marks every step in it; steps per bundle are left out), with the math view one tap away and the other screens one tap
+away under "Products and step editor"; the shared sequence file format; the products screen, where a product is saved as numbered versions in a local database; and the step editor, where the
 steps of the version shown are added, changed, reordered and removed in a grid (operation, phase, kind of step,
 predecessors and basic minutes), then saved as the next version. A saved version is never edited: a change saves the
 next number, based on the version it came from. The format's reader checks every save and names the step it refuses.
@@ -54,8 +57,20 @@ its material lines replace that calculator's earlier ones on the steps it lands 
 lines on no step. Removing a step removes its material lines. Material lines given for a whole order are divided by its
 pieces; the embroidery calculator's cones, sheets and bobbins are rounded up for the order, so they read high per
 piece. A file with a rate
-or cost key, from another calculator or of a newer hand-off format version is refused by name. What the app will do,
-and how it is checked, is in [`SPEC.md`](SPEC.md).
+or cost key, from another calculator or of a newer hand-off format version is refused by name.
+With no released product, the front door offers the two sample t-shirts of SPEC D4, loaded in one tap, in
+`backend/app/samples.py`: each study's steps from the starter library's first version, in the study's order, timed by
+estimate as "Add from starter library" adds them, each keeping the study's SMV as its allowed minutes at the default
+allowances, saved as version 1, released, with the study named in the version's note and each step's note. Their
+allowed minutes per piece are 6.8400025 and 16.080015, the studies' 6.840 and 16.08 to their places. The samples are
+kept as backend data, not as files in `format/examples/valid/`: those values are made up to show the format, and ALB-SAM
+keeps an exact copy of every file there. The front door and a version's screen export the version as CSV, XLSX or PDF,
+in `backend/app/exports.py`, with headings in the language on screen (the front door also offers the sequence file as
+JSON): every step with its system or method, basic minutes, allowance factor and allowed minutes, the total per piece,
+and the version's pace level, speed term and allowances, every figure the one the minutes route gives. CSV and XLSX
+write figures with a decimal point (a spreadsheet set to a decimal comma may need its import set to a point); the PDF
+uses the decimal mark of its language. The XLSX and PDF are written with openpyxl and fpdf2, at the versions the
+owner's published calculators use. What the app will do, and how it is checked, is in [`SPEC.md`](SPEC.md).
 
 ## The sequence file
 
@@ -162,14 +177,19 @@ included, and its tests compare its copy with this repository's checksum list.
 
 ## Licence
 
-MIT. Made by Manuel Campos.
+MIT. Made by Manuel Campos. The PDF export's font, Source Sans 3, is under the SIL Open Font License 1.1; its text is in
+`backend/app/fonts/`.
 
 ---
 
 # Sequence builder (español)
 
 Arma y versiona secuencias de operaciones de manufactura: los pasos, su orden y sus tiempos. La aplicación se
-construye por piezas: ya están el formato del archivo de secuencia que comparte con
+construye por piezas: ya están la pantalla de inicio, la primera, donde un líder de línea elige un producto liberado
+(cada uno en su versión liberada más nueva) y lee sus minutos permitidos por pieza, sus pasos en orden con sus minutos
+permitidos y sus tres pasos más lentos por pieza marcados (un empate en el tercero marca todos los empatados; los pasos
+por bulto quedan fuera), con la vista del cálculo a un toque y las demás pantallas a un toque en "Productos y editor de
+pasos"; el formato del archivo de secuencia que comparte con
 [ALB-SAM](https://github.com/ccmanuelf/alb-sam), la pantalla de productos y el editor de pasos, donde los pasos de la
 versión mostrada se agregan, cambian, reordenan y quitan en una tabla (operación, fase, tipo de paso, predecesores y
 minutos básicos) y se guardan como la siguiente versión. El lector del formato revisa cada guardado y nombra el paso
@@ -220,7 +240,17 @@ paso solo cuando trae líneas sin paso. Quitar un paso quita sus líneas de mate
 para toda una orden se dividen entre sus piezas; los conos, hojas y bobinas de bordado se redondean hacia arriba para
 la orden, así que por pieza resultan altos. Un
 archivo con una clave de tarifa o costo, de otra calculadora o de una versión más nueva del formato de traspaso se
-rechaza, nombrando la causa.
+rechaza, nombrando la causa. Sin ningún producto liberado, la pantalla de inicio ofrece las dos camisetas de muestra de
+SPEC D4, que se cargan con un toque (`backend/app/samples.py`): los pasos de cada estudio, tomados de la primera versión
+de la biblioteca inicial, medidos por estimación, cada uno con el SMV del estudio como sus minutos permitidos con las
+tolerancias por defecto, guardados como versión 1, liberada; sus minutos permitidos por pieza son 6,8400025 y
+16,080015, los 6,840 y 16,08 de los estudios a sus decimales. La pantalla de inicio y la de una versión exportan la
+versión como CSV, XLSX o PDF (`backend/app/exports.py`), con encabezados en el idioma de la pantalla (la de inicio
+también ofrece el archivo de secuencia como JSON): cada paso con su sistema o método, minutos básicos, factor de
+tolerancia y minutos permitidos, el total por pieza y el nivel de ritmo, el término de velocidad y las tolerancias de
+la versión, cada cifra la misma que da la ruta de minutos. CSV y XLSX escriben las cifras con punto decimal (una hoja de
+cálculo configurada con coma decimal puede necesitar que su importación use punto); el PDF usa la marca decimal de su
+idioma.
 Qué hará y cómo se revisa está en [`SPEC.md`](SPEC.md) (en inglés).
 
 - `format/sequence-v1.schema.json`: el formato, como JSON Schema.

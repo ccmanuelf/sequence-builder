@@ -32,7 +32,7 @@ test('the API status sits in a live region that is there before the answer arriv
     await held
     await route.continue()
   })
-  await page.goto('/')
+  await page.goto('/#products')
   const region = page.locator('header').getByRole('status')
   // Read once, not retried: after 3 s the app gives up on the held answer, and its words would fill the region.
   await expect(apiStatus(page)).toHaveCount(0)
@@ -42,7 +42,7 @@ test('the API status sits in a live region that is there before the answer arriv
 })
 
 test('rule 10: the theme toggle sets .dark and survives a reload', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#products')
   await expect(page.locator(html)).not.toHaveClass(/dark/)
   const dark = page.getByRole('button', { name: 'Dark', exact: true })
   await expect(dark).toHaveAttribute('aria-pressed', 'false')
@@ -61,7 +61,7 @@ test('rule 10: the theme toggle sets .dark and survives a reload', async ({ page
 })
 
 test('rule 10: a reload in dark mode is already dark on first paint', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#products')
   await page.getByRole('button', { name: 'Dark', exact: true }).click()
   await expect(page.locator(html)).toHaveClass(/dark/)
 
@@ -103,7 +103,7 @@ test('with storage blocked, the app opens in light and the toggle still works', 
       },
     })
   })
-  await page.goto('/')
+  await page.goto('/#products')
   await expect(page.locator('h1')).toBeVisible()
   await expect(page.locator(html)).not.toHaveClass(/dark/)
   await page.getByRole('button', { name: 'Dark', exact: true }).click()
@@ -115,14 +115,14 @@ test.describe('with a system set to dark', () => {
   test.use({ colorScheme: 'dark' })
 
   test('rule 10: the app still opens in light mode', async ({ page }) => {
-    await page.goto('/')
+    await page.goto('/#products')
     await expect(page.locator(html)).not.toHaveClass(/dark/)
     await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(255, 255, 255)')
   })
 })
 
 test('the language switch changes the text and survives a reload', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#products')
   await expect(page.locator(html)).toHaveAttribute('lang', 'en')
   await expect(page.getByRole('heading', { name: 'Products', exact: true })).toBeVisible()
   await expect(page.getByTestId('session')).toHaveText('Solo mode · Admin')
@@ -141,7 +141,7 @@ test('the language switch changes the text and survives a reload', async ({ page
 })
 
 test('Source Sans 3 and Archivo really load, in the weights the page uses', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#products')
   await expect(page.getByRole('heading', { name: 'Products', exact: true })).toBeVisible()
   await page.evaluate(() => document.fonts.ready)
   // A browser fetches a face only when text uses it, so the weights to expect are the ones the page's text shows.
@@ -170,7 +170,7 @@ test('the page loads with nothing in the console', async ({ page }) => {
       problems.push(message.text())
   })
   page.on('pageerror', error => problems.push(error.message))
-  await page.goto('/')
+  await page.goto('/#products')
   await expect(page.locator('h1')).toBeVisible()
   await page.getByRole('button', { name: 'Spanish' }).click()
   await expect(page.locator('h1')).toHaveText('Sequence builder')
@@ -180,7 +180,7 @@ test('the page loads with nothing in the console', async ({ page }) => {
 for (const mode of ['light', 'dark']) {
   test(`the app bar shows "API connected" from the real route, with icon and word, in ${mode}`, async ({ page }) => {
     const answer = page.waitForResponse('**/api/health')
-    await page.goto('/')
+    await page.goto('/#products')
     const response = await answer
     expect(response.status()).toBe(200)
     expect(await response.json()).toEqual({ status: 'ok' })
@@ -194,7 +194,7 @@ for (const mode of ['light', 'dark']) {
 
   test(`the app bar shows "API not reachable" when the request fails, with icon and word, in ${mode}`, async ({ page }) => {
     await page.route('**/api/health', route => route.abort())
-    await page.goto('/')
+    await page.goto('/#products')
     if (mode === 'dark')
       await goToDark(page)
 
@@ -213,21 +213,21 @@ const badAnswers = [
 for (const { name, answer } of badAnswers) {
   test(`${name} counts as not reachable`, async ({ page }) => {
     await page.route('**/api/health', route => route.fulfill(answer))
-    await page.goto('/')
+    await page.goto('/#products')
     await expect(apiStatus(page)).toHaveText('API not reachable')
   })
 }
 
 test('a backend that never answers counts as not reachable, and nothing shows until then', async ({ page }) => {
   await page.route('**/api/health', () => {})
-  await page.goto('/')
+  await page.goto('/#products')
   await expect(page.locator('h1')).toBeVisible()
   await expect(apiStatus(page)).toHaveCount(0)
   await expect(apiStatus(page)).toHaveText('API not reachable', { timeout: 6000 })
 })
 
 test('coming back to the page finds a backend that has gone away', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#products')
   await expect(apiStatus(page)).toHaveText('API connected')
 
   await page.route('**/api/health', route => route.abort())
@@ -237,7 +237,7 @@ test('coming back to the page finds a backend that has gone away', async ({ page
 
 test('coming back to the page finds a backend that has returned', async ({ page }) => {
   await page.route('**/api/health', route => route.abort())
-  await page.goto('/')
+  await page.goto('/#products')
   await expect(apiStatus(page)).toHaveText('API not reachable')
 
   await page.unroute('**/api/health')
@@ -252,7 +252,7 @@ test('only coming back re-checks: not hiding, and no polling while the page stay
       requests += 1
   })
   await page.clock.install()
-  await page.goto('/')
+  await page.goto('/#products')
   await expect(apiStatus(page)).toHaveText('API connected')
   expect(requests).toBe(1)
 
@@ -288,7 +288,7 @@ test('an older check that answers late cannot overwrite a newer one', async ({ p
     }
   })
   const first = page.waitForRequest('**/api/health')
-  await page.goto('/')
+  await page.goto('/#products')
   await first
 
   await hideAndShow(page)
@@ -302,7 +302,7 @@ test('an older check that answers late cannot overwrite a newer one', async ({ p
 })
 
 test('the status stays on while a re-check is in flight, then gives up', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#products')
   await expect(apiStatus(page)).toHaveText('API connected')
 
   await page.route('**/api/health', () => {})
@@ -314,7 +314,7 @@ test('the status stays on while a re-check is in flight, then gives up', async (
 })
 
 test('the status follows the language', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#products')
   await expect(apiStatus(page)).toHaveText('API connected')
   await page.getByRole('button', { name: 'Spanish' }).click()
   await expect(apiStatus(page)).toHaveText('API conectada')
@@ -330,7 +330,7 @@ test.describe('at phone width', () => {
   test('the longest title and status still fit the app bar', async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('language', 'es'))
     await page.route('**/api/health', route => route.abort())
-    await page.goto('/')
+    await page.goto('/#products')
     await expect(apiStatus(page)).toHaveText('API no disponible')
 
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)

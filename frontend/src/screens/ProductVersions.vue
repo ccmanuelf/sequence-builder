@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import type { SequenceFile, VersionMinutes, VersionRow } from '@/lib/api'
-import { IconArrowLeft, IconDownload, IconMath, IconPencil } from '@tabler/icons-vue'
+import type { SequenceFile, Session, VersionMinutes, VersionRow } from '@/lib/api'
+import { IconArrowLeft, IconCircleCheck, IconDownload, IconMath, IconPencil } from '@tabler/icons-vue'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import StatusChip from '@/components/shared/StatusChip.vue'
-import { api, ApiError } from '@/lib/api'
+import { api, ApiError, mayRelease } from '@/lib/api'
 import { calculatorText, roundedUpForOrder, showExact, showMinutes } from '@/lib/steps'
+import ExportLinks from '@/screens/ExportLinks.vue'
 import MathView from '@/screens/MathView.vue'
 import StepEditor from '@/screens/StepEditor.vue'
 
@@ -13,7 +14,8 @@ import StepEditor from '@/screens/StepEditor.vue'
 // is never edited (SPEC AC1): the step editor opens on the version shown and saves the change as the next number,
 // based on it, and the version just saved is shown. Its allowed minutes come from the backend, worked out from the
 // stored basic minutes and allowances (SPEC AC4), and its math view is one tap away (SPEC S1). Its material list, from
-// the calculator imports, shows under its steps.
+// the calculator imports, shows under its steps. It exports as CSV, XLSX and PDF beside its file (ExportLinks). A
+// draft is released from here, after a confirmation (SPEC D2): the front door then offers it, its steps unchanged.
 const props = defineProps<{ productKey: string }>()
 const emit = defineEmits<{ back: [] }>()
 
@@ -25,6 +27,10 @@ const minutesOf = ref<VersionMinutes | null>(null)
 const mathOpen = ref(false)
 const errors = ref<string[]>([])
 const editing = ref(false)
+const session = ref<Session | null>(null)
+const confirming = ref(false)
+const releasing = ref(false)
+const releasedNow = ref<number | null>(null)
 
 const next = computed(() => (versions.value[0]?.version ?? 0) + 1)
 
@@ -42,12 +48,21 @@ const figures = computed(() => new Map((minutesOf.value?.steps ?? []).map(step =
 const bundleSteps = computed(() => (minutesOf.value?.steps ?? []).filter(step => step.time_basis === 'per_bundle'))
 const exact = (value: string) => showExact(value, locale.value)
 
+// Only a draft has the button, and only for a session that may release (mayRelease, where team mode's check goes).
+const canRelease = computed(() => shown.value?.sequence.status === 'draft' && mayRelease(session.value))
+// A newer version already released stays on the front door, which offers each product's newest release.
+const newerRelease = computed(() => versions.value.find(row =>
+  row.status === 'released' && row.version > (shown.value?.sequence.version ?? 0))?.version ?? null)
+
 async function show(version: number) {
   try {
     const [file, answer] = await Promise.all([api.version(props.productKey, version), api.minutes(props.productKey, version)])
     shown.value = file
     minutesOf.value = answer
     errors.value = []
+    confirming.value = false
+    if (releasedNow.value !== version)
+      releasedNow.value = null
   }
   catch (error) {
     failed(error)
@@ -69,6 +84,39 @@ async function saved(version: number) {
   await load(version)
 }
 
+async function release() {
+  const version = shown.value?.sequence.version
+  if (releasing.value || version === undefined)
+    return
+  releasing.value = true
+  try {
+    await api.release(props.productKey, version)
+    releasedNow.value = version
+    await load(version)
+  }
+  catch (error) {
+    failed(error)
+  }
+  finally {
+    releasing.value = false
+    confirming.value = false
+  }
+}
+
+function startEditing() {
+  confirming.value = false
+  releasedNow.value = null
+  editing.value = true
+}
+
+onMounted(async () => {
+  try {
+    session.value = await api.session()
+  }
+  catch {
+    // No session read, no release button; the rest of the screen works as before.
+  }
+})
 onMounted(() => load())
 </script>
 
@@ -113,7 +161,7 @@ onMounted(() => load())
           {{ t('allowances.shown', { pf: exact(minutesOf.personal_fatigue_percent), md: exact(minutesOf.machine_delay_percent) }) }}
         </p>
         <div class="mb-3 flex flex-wrap gap-2">
-          <button v-if="!editing" type="button" class="obtn" @click="editing = true">
+          <button v-if="!editing" type="button" class="obtn" @click="startEditing">
             <IconPencil class="ic" aria-hidden="true" />{{ t('editor.open') }}
           </button>
           <button v-if="!editing && minutesOf" type="button" class="obtn" :aria-pressed="mathOpen" data-testid="math-button" @click="mathOpen = !mathOpen">
@@ -122,7 +170,30 @@ onMounted(() => load())
           <a class="obtn" :href="api.fileUrl(productKey, shown.sequence.version)" download>
             <IconDownload class="ic" aria-hidden="true" />{{ t('editor.download', { n: shown.sequence.version }) }}
           </a>
+          <ExportLinks v-if="!editing" :product-key="productKey" :version="shown.sequence.version" />
+          <button v-if="!editing && canRelease && !confirming" type="button" class="obtn" data-testid="release-button" @click="confirming = true">
+            <IconCircleCheck class="ic" aria-hidden="true" />{{ t('products.release', { n: shown.sequence.version }) }}
+          </button>
         </div>
+        <!-- The release asks once, saying what the front door will show; a release can't be undone. -->
+        <div v-if="!editing && canRelease && confirming" role="group" aria-labelledby="release-question" class="release mb-3" data-testid="release-confirm">
+          <p id="release-question" class="mb-2">
+            {{ newerRelease === null
+              ? t('products.releaseConfirm', { n: shown.sequence.version })
+              : t('products.releaseKeeps', { n: shown.sequence.version, m: newerRelease }) }}
+          </p>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" class="obtn" :disabled="releasing" data-testid="release-yes" @click="release">
+              {{ t('products.releaseYes', { n: shown.sequence.version }) }}
+            </button>
+            <button type="button" class="obtn" :disabled="releasing" @click="confirming = false">
+              {{ t('products.releaseNo') }}
+            </button>
+          </div>
+        </div>
+        <p v-if="releasedNow === shown.sequence.version && !editing" role="status" class="mb-3" data-testid="release-done">
+          {{ newerRelease === null ? t('products.releasedNow', { n: shown.sequence.version }) : t('products.releasedKept', { n: shown.sequence.version, m: newerRelease }) }}
+        </p>
         <StepEditor
           v-if="editing"
           :product-key="productKey"
@@ -225,5 +296,6 @@ th, td { padding: 8px 12px 8px 0; border-bottom: 1px solid var(--border); vertic
 th { font-weight: 600; color: var(--muted-foreground); }
 tbody th { color: var(--foreground); }
 .obtn:disabled { opacity: 0.55; cursor: not-allowed; }
+.release { border: 1px solid var(--border); border-radius: var(--radius-md); padding: 12px; overflow-wrap: anywhere; }
 a.obtn { text-decoration: none; }
 </style>

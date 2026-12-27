@@ -113,7 +113,7 @@ const spanish: Words = {
 
 // A product whose step S10 is timed by BasicMOST and S20, added, by MODAPTS, its editor still open.
 async function twoCodedSteps(page: Page, w: Words, name: string, libraries: string) {
-  await page.goto('/')
+  await page.goto('/#products')
   await page.getByLabel(w.name).fill(name)
   await page.getByLabel(w.phase).selectOption('assembly')
   await page.getByLabel(w.first).fill('Place label')

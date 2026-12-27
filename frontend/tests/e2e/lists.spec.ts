@@ -9,7 +9,7 @@ import { expect, test } from '@playwright/test'
 test.describe.configure({ mode: 'serial' })
 
 async function newProduct(page: Page, name: string) {
-  await page.goto('/')
+  await page.goto('/#products')
   await page.getByLabel('Product name').fill(name)
   await page.getByLabel('First phase').selectOption('assembly')
   await page.getByLabel('First step').fill('Join shoulders')
@@ -140,7 +140,7 @@ test.describe('at phone width', () => {
 
   test('the lists panel and the starter library do not scroll the page sideways, in Spanish', async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('language', 'es'))
-    await page.goto('/')
+    await page.goto('/#products')
     await page.getByLabel('Nombre del producto').fill('Camisa con listas')
     await page.getByLabel('Primera fase').selectOption('assembly')
     await page.getByLabel('Primer paso').fill('Unir hombros')

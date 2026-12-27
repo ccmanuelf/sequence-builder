@@ -108,7 +108,45 @@
     "note": "Qué cambió y por qué",
     "saveNext": "Guardar como versión {n}",
     "phase": "Primera fase",
-    "pickPhase": "Elija una fase"
+    "pickPhase": "Elija una fase",
+    "release": "Liberar la versión {n}",
+    "releaseConfirm": "¿Liberar la versión {n}? La pantalla de inicio mostrará entonces esta versión a los líderes de línea. Sus pasos se quedan como están, y una liberación no se puede deshacer.",
+    "releaseKeeps": "¿Liberar la versión {n}? La pantalla de inicio sigue mostrando la versión {m}, la liberación más nueva, y la versión {n} también queda liberada. Sus pasos se quedan como están, y una liberación no se puede deshacer.",
+    "releaseYes": "Sí, liberar la versión {n}",
+    "releaseNo": "Ahora no",
+    "releasedNow": "La versión {n} está liberada. La pantalla de inicio ya la muestra.",
+    "releasedKept": "La versión {n} está liberada. La pantalla de inicio sigue mostrando la versión {m}, la liberación más nueva."
+  },
+  "frontDoor": {
+    "heading": "Consultar un producto liberado",
+    "lead": "Elija un producto para ver cuánto lleva una pieza, paso por paso. Aquí solo se muestran versiones liberadas.",
+    "toProducts": "Productos y editor de pasos",
+    "back": "Inicio",
+    "none": "Todavía no hay ningún producto liberado. Cargue las camisetas de muestra para ver cómo se lee esta pantalla, o arme un producto en \"Productos y editor de pasos\".",
+    "loadSamples": "Cargar las camisetas de muestra",
+    "samplesHelp": "Dos camisetas de estudios públicos, liberadas, con sus tiempos como estimaciones.",
+    "product": "Producto",
+    "pick": "Elija un producto",
+    "option": "{name} · versión {n}",
+    "perPiece": "Minutos permitidos por pieza",
+    "unit": "min",
+    "second": "{name}, versión {n}, {count} pasos",
+    "noPerPiece": "Ningún paso de esta versión es por pieza, así que no hay total por pieza.",
+    "steps": "Pasos en orden",
+    "slowestHelp": "Se marcan los tres pasos más lentos por pieza; un empate en el tercero marca todos los pasos empatados.",
+    "slowest": "Más lento",
+    "perBundle": "Por bulto, fuera del total por pieza"
+  },
+  "exports": {
+    "heading": "Exportar",
+    "group": "Exportar la versión {n}",
+    "named": "Exportar la versión {n} como {kind}",
+    "kind": {
+      "csv": "CSV",
+      "xlsx": "XLSX",
+      "pdf": "PDF",
+      "json": "JSON"
+    }
   },
   "editor": {
     "open": "Editar pasos",
@@ -270,10 +308,16 @@
     "lead": "Qué hace cada parte de la aplicación, en una sección breve por cada función construida hasta ahora.",
     "back": "Volver a la aplicación",
     "sections": {
+      "frontDoor": {
+        "title": "La pantalla de inicio",
+        "p1": "La aplicación abre en la pantalla de inicio, para consultar un producto en piso. Elija un producto: solo se ofrecen versiones liberadas, cada producto en su versión liberada más nueva. La tarjeta muestra sus minutos permitidos por pieza. Debajo están los pasos en orden con sus minutos permitidos, y se marcan los tres pasos más lentos por pieza; un empate en el tercero marca todos los empatados. Los pasos por bulto se listan pero quedan fuera del total. \"Ver el cálculo\" muestra cómo se calcula cada cifra.",
+        "p2": "Sin ningún producto liberado, \"Cargar las camisetas de muestra\" guarda los dos estudios públicos de muestra como productos liberados: los pasos de cada estudio tomados de la biblioteca inicial, medidos por estimación, con su SMV como minutos permitidos con las tolerancias por defecto. \"Productos y editor de pasos\" abre las otras pantallas; \"Inicio\" regresa.",
+        "example": "Ejemplo: la camiseta básica de muestra, de Rahman, Baten, Hoque y Mahmud (2023), muestra 6,8400025 minutos permitidos por pieza, 6,840 a 3 decimales, el total del estudio. Sus pasos más lentos son los pasos 70, 110 y 120."
+      },
       "versions": {
         "title": "Productos y versiones numeradas",
         "p1": "Cada producto se guarda como versiones numeradas. Un producto nuevo empieza como versión 1, en borrador, con un paso en una fase. Abra un producto para ver sus versiones, de la más reciente a la más antigua, y elija una para leerla.",
-        "p2": "Una versión guardada nunca se edita. Un cambio a la versión mostrada se guarda con el número siguiente a la más reciente, y registra la versión de la que vino y su nota sobre qué cambió. Cada versión anterior se queda exactamente como estaba.",
+        "p2": "Una versión guardada nunca se edita. Un cambio a la versión mostrada se guarda con el número siguiente a la más reciente, y registra la versión de la que vino y su nota sobre qué cambió. Cada versión anterior se queda exactamente como estaba. El único cambio de un borrador es su liberación, con su botón y una confirmación: sus pasos se quedan como están, y la pantalla de inicio lo ofrece desde entonces.",
         "p3": "Los datos se guardan en un solo archivo de base de datos, solo en esta computadora; el README dice cuál es. Las funciones construidas hasta ahora no envían nada fuera de esta computadora.",
         "p4": "Modo individual: la aplicación corre en su propia computadora, sin inicio de sesión, y su único usuario es Admin."
       },
@@ -323,6 +367,12 @@
         "p1": "\"Descargar versión N\" guarda la versión mostrada como su archivo de secuencia: un archivo JSON, exactamente como se guardó, con la clave del producto y el número de versión en su nombre.",
         "p2": "Cada versión guardada pasó la revisión del archivo, así que el archivo se lee en cualquier aplicación que lea el formato de secuencia (versión 1), como ALB-SAM, la aplicación de balanceo de líneas. Contiene los pasos con sus minutos básicos y la configuración que cada lector necesita.",
         "p3": "Descargar no cambia nada: la versión se queda como está, y puede descargarla otra vez cuando quiera."
+      },
+      "exports": {
+        "title": "Exportaciones",
+        "p1": "La pantalla de inicio y la pantalla de una versión exportan la versión mostrada como CSV, XLSX o PDF, con encabezados en el idioma de la pantalla; la pantalla de inicio también ofrece su archivo de secuencia como JSON, tal como se guardó. Cada una lista cada paso con su sistema o método, minutos básicos, factor de tolerancia y minutos permitidos, y luego el total por pieza, bajo el nivel de ritmo, el término de velocidad y las tolerancias de la versión. Los pasos medidos con sistemas distintos quedan lado a lado.",
+        "p2": "Las cifras son las que muestra la página, del mismo cálculo, con todos sus dígitos. CSV y XLSX las escriben con punto decimal; una hoja de cálculo configurada con coma decimal puede necesitar que su importación use punto. El PDF usa la marca decimal de su idioma; un carácter que sus fuentes no tienen aparece como ?, y las otras exportaciones lo conservan. Exportar no cambia nada.",
+        "example": "Ejemplo: el primer paso de la camiseta básica de muestra, S10, se exporta con 0,23304 minutos básicos, factor de tolerancia 1,15 y 0,267996 minutos permitidos. Su total por pieza es 5,75877 minutos básicos y 6,8400025 permitidos."
       },
       "allowances": {
         "title": "Tolerancias y la vista del cálculo",
