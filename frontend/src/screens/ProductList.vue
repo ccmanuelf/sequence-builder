@@ -6,16 +6,19 @@ import { useI18n } from 'vue-i18n'
 import Field from '@/components/shared/Field.vue'
 import StatusChip from '@/components/shared/StatusChip.vue'
 import { Input } from '@/components/ui/input'
-import { api, ApiError, DEFAULT_SETTINGS, keyFrom, KINDS, PHASE_LISTS } from '@/lib/api'
+import { useBuiltinLists } from '@/composables/useBuiltinLists'
+import { api, ApiError, DEFAULT_SETTINGS, keyFrom, KINDS, PHASE_LIST_NAMES } from '@/lib/api'
+import { entryList, nameIn, phaseEntries } from '@/lib/lists'
 import { isAmbiguous } from '@/lib/steps'
 
 // The front door: every saved product with its newest version, and a new product saved as version 1.
 // A new product starts with one step in one phase, because a sequence file always holds at least one of each (format
-// v1). The phase is picked from the built-in lists (SPEC D5); the step is numbered 10, with id S10, as in the
+// v1). The phase is picked from the built-in lists' newest versions (SPEC D5); the step is numbered 10, with id S10, as in the
 // format's own examples.
 const emit = defineEmits<{ open: [key: string] }>()
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
+const { lists, load: loadLists } = useBuiltinLists()
 
 const products = ref<ProductRow[] | null>(null)
 const loadError = ref<string[]>([])
@@ -64,7 +67,7 @@ async function create() {
         status: 'draft',
       },
       settings: { ...DEFAULT_SETTINGS },
-      phases: [{ key: phase.value, name: t(`phase.${phase.value}`) }],
+      phases: [{ key: phase.value, name: phaseName(phase.value) }],
       operations: [{
         op_id: 'S10',
         step: 10,
@@ -98,7 +101,16 @@ async function create() {
   }
 }
 
-onMounted(load)
+// A phase's name in the language on screen.
+function phaseName(key: string) {
+  const entry = phaseEntries(lists.value).find(item => item.key === key)
+  return entry ? nameIn(entry, locale.value) : key
+}
+
+onMounted(() => {
+  void load()
+  void loadLists()
+})
 </script>
 
 <template>
@@ -149,8 +161,8 @@ onMounted(load)
         <Field v-slot="{ id }" :label="t('products.phase')" class="sm:col-span-2">
           <select :id="id" v-model="phase" class="pick">
             <option value="" disabled>{{ t('products.pickPhase') }}</option>
-            <optgroup v-for="list in PHASE_LISTS" :key="list.domain" :label="t(`phase.domain.${list.domain}`)">
-              <option v-for="item in list.phases" :key="item" :value="item">{{ t(`phase.${item}`) }}</option>
+            <optgroup v-for="list in PHASE_LIST_NAMES" :key="list" :label="t(`lists.names.${list}`)">
+              <option v-for="item in entryList(lists, list)" :key="item.key" :value="item.key">{{ nameIn(item, locale) }}</option>
             </optgroup>
           </select>
         </Field>

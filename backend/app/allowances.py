@@ -13,6 +13,8 @@ The allowance is add-on (the owner's decision of Dec 25, SPEC › Expectations):
 
 The arithmetic is decimal and exact: nothing is rounded, and a step that would need rounding raises instead of
 showing a figure that is not the product. So 0.5 basic minutes on a machine step at 15% and 5% gives exactly 0.6.
+The same rule works basic minutes back from allowed minutes (a starter step's SMV, which holds its allowances):
+basic minutes = allowed minutes ÷ allowance factor, exact as a fraction, which the caller rounds by its own rule.
 Each figure goes out as decimal text with every digit of the exact value, no trailing zeros and never an exponent.
 Machine run time (unattended machine minutes) is passed through beside basic minutes and is not part of the
 formula: the SPEC gives no rule for it here. A step whose time basis is per bundle keeps its minutes per bundle and
@@ -24,6 +26,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from contextlib import contextmanager
 from decimal import Decimal, Inexact, Rounded, localcontext
+from fractions import Fraction
 from typing import Any
 
 # Enough digits for any two numbers the format allows (finite floats, written in at most 17 significant digits, the
@@ -80,6 +83,12 @@ def allowed_minutes(operation: dict[str, Any], settings: dict[str, Any]) -> Deci
     factor = allowance_factor(operation, settings)
     with exact_arithmetic():
         return exact(operation["basic_time_min"]) * factor
+
+
+def basic_from_allowed(allowed: int | float, operation: dict[str, Any], settings: dict[str, Any]) -> Fraction:
+    """One step's basic minutes worked back from its allowed minutes: allowed minutes ÷ allowance factor, exact. The
+    quotient need not have a decimal that ends, so it is a fraction, never rounded here."""
+    return Fraction(exact(allowed)) / Fraction(allowance_factor(operation, settings))
 
 
 def minutes(data: dict[str, Any]) -> dict[str, Any]:

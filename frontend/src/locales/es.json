@@ -168,7 +168,20 @@
       "high_speed_factor": "Factor de alta velocidad"
     },
     "speedHelp": "Los códigos de costura GSD usan este término de velocidad. Al guardar la siguiente versión, cada paso GSD se calcula de nuevo.",
-    "mods": "{n} MOD"
+    "mods": "{n} MOD",
+    "machineType": "Tipo de máquina",
+    "stitchClass": "Clase de puntada",
+    "pickMachine": "Elija un tipo de máquina",
+    "pickStitch": "Elija una clase de puntada",
+    "other": "Escribir otro…",
+    "typedPhase": "Fase, escrita",
+    "typedMachine": "Tipo de máquina, escrito",
+    "typedStitch": "Clase de puntada, escrita",
+    "starterPick": "Paso inicial",
+    "starterAdd": "Agregar de la biblioteca inicial",
+    "starterOption": "{name}, {minutes} SMV",
+    "starterRefused": "El paso inicial no se agregó:",
+    "listsFailed": "Las listas no se cargaron, así que las celdas de fase, tipo de máquina y clase de puntada solo ofrecen las de esta secuencia."
   },
   "allowances": {
     "heading": "Tolerancias",
@@ -248,33 +261,6 @@
     "seconds": "Segundos",
     "mostModel": "Las letras de la fila corresponden al modelo {name}.",
     "modaptsPace": "Por una regla propia de la aplicación, decidida con su propietario el 2026-12-27, el nivel de ritmo se aplica a los MOD a través de sus TMU, a 0,036 s por TMU, así que un paso MODAPTS y un paso MTM con los mismos TMU toman los mismos minutos."
-  },
-  "phase": {
-    "domain": {
-      "sewing": "Costura",
-      "harness": "Arnés o ensamble"
-    },
-    "cutting": "Corte",
-    "prep": "Preparación",
-    "fusing": "Fusionado",
-    "assembly": "Ensamble",
-    "attachment": "Pegado",
-    "closure": "Cierre",
-    "finishing": "Acabado",
-    "hemming": "Dobladillo",
-    "labeling": "Etiquetado",
-    "qc": "Calidad",
-    "pressing": "Planchado",
-    "packing": "Empaque",
-    "kitting": "Kiteo",
-    "cut_strip": "Corte y pelado",
-    "crimp": "Crimpado",
-    "route": "Ruteo",
-    "splice": "Empalme",
-    "harness_assembly": "Ensamble",
-    "test": "Prueba",
-    "label": "Etiqueta",
-    "pack": "Empaque"
   },
   "guide": {
     "button": "Guía",
@@ -368,6 +354,12 @@
         "p2": "Los códigos de un paso MODAPTS van seguidos, con o sin espacios, como en M3G1M2P2. Los MOD de un código son su número entero (W50 son 50), y cada código debe estar en la tabla MODAPTS que usted carga. 1 MOD = 0,129 s. Por una regla propia de la aplicación, decidida con su propietario el 2026-12-27, el nivel de ritmo se aplica a los MOD a través de sus TMU, a 0,036 s por TMU, como a un paso MTM.",
         "exampleMost": "Ejemplo: una biblioteca BasicMOST que usted carga tiene el modelo General Move, A B G A B P A, y un paso lleva los códigos \"A1 B0 G1 A16 B6 P1 A16\" en MTM100. Suma de índices = ((1) + (0) + (1) + (16) + (6) + (1) + (16)) = 41. Suma de TMU = ((41) × (10)) = 410. Minutos por TMU = ((60) ÷ (100000)) = 0,0006. Minutos básicos = ((410) × (0,0006)) = 0,246.",
         "exampleModapts": "Ejemplo: una tabla MODAPTS que usted carga tiene M3, G1, M2, P2 y A4, y un paso lleva los códigos \"M3G1M2P2A4\" en MTM100. Suma de MOD = ((3) + (1) + (2) + (2) + (4)) = 12. Segundos = ((12) × (0,129)) = 1,548. Suma de TMU = ((12) × ((0,129) ÷ (0,036))) = 43. Minutos por TMU = ((60) ÷ (100000)) = 0,0006. Minutos básicos = ((43) × (0,0006)) = 0,0258."
+      },
+      "lists": {
+        "title": "Listas y pasos iniciales",
+        "p1": "Las celdas de fase, tipo de máquina y clase de puntada del editor de pasos se eligen de listas incluidas: fases por dominio, tipos de máquina genéricos y clases de puntada por su número ISO 4915. \"Escribir otro…\" acepta un valor fuera de la lista. Una entrada se guarda con su nombre en inglés. En \"Listas y pasos iniciales\" usted agrega, cambia de nombre o quita una entrada; al guardar se crea la siguiente versión de la lista y nunca se cambia una anterior. Una secuencia guardada conserva los nombres con que se guardó.",
+        "p2": "La biblioteca inicial tiene pasos genéricos escritos a partir de dos estudios de muestra públicos, cada uno con el SMV del estudio, que ya incluye sus tolerancias. La fase, el tipo y, donde un estudio no nombra máquina, el tipo de máquina son estimaciones de la aplicación. \"Agregar de la biblioteca inicial\" agrega uno como paso estimado que conserva el SMV como sus minutos permitidos: sus minutos básicos se calculan a partir de él con las tolerancias de la versión. Todavía no se incluyen tiempos medidos.",
+        "example": "Ejemplo: el primer estudio, Rahman, Baten, Hoque y Mahmud (2023), da 19 pasos cuyos SMV suman 6,840 minutos, como lo publica. El segundo, Aziz y Parvin (2019), da 31 pasos cuyos SMV suman 16,08 minutos; publica 16,06. Agregados con las tolerancias predeterminadas, los pasos de cada estudio conservan esas sumas como minutos permitidos."
       }
     }
   },
@@ -388,5 +380,55 @@
     "same": "Ya estaba cargada, con el mismo contenido: {name}, versión {version}.",
     "refused": "La biblioteca no se cargó:",
     "unreachable": "La biblioteca no se cargó: el backend de la aplicación no respondió."
+  },
+  "lists": {
+    "heading": "Listas y pasos iniciales",
+    "help": "Las listas de las que elige el editor de pasos, y la biblioteca de pasos iniciales. Un cambio se guarda como la siguiente versión de la lista; una versión anterior nunca cambia, y una secuencia guardada conserva los nombres con que se guardó.",
+    "list": "Lista",
+    "names": {
+      "phases_sewing": "Fases de costura",
+      "phases_harness": "Fases de arnés o ensamble",
+      "machine_types": "Tipos de máquina",
+      "stitch_classes": "Clases de puntada",
+      "starter_steps": "Biblioteca de pasos iniciales"
+    },
+    "shown": "Versión mostrada",
+    "versionOption": "Versión {n}, guardada {at}",
+    "newestOption": "Versión {n}, en uso, guardada {at}",
+    "older": "Una versión anterior, mostrada tal como se guardó. Elija la versión en uso para cambiar la lista.",
+    "english": "Nombre en inglés",
+    "spanish": "Nombre en español",
+    "remove": "Quitar",
+    "removeNamed": "Quitar {name}",
+    "addHeading": "Agregar una entrada",
+    "add": "Agregar",
+    "save": "Guardar como versión {n} de la lista",
+    "reset": "Deshacer cambios",
+    "saved": "Guardada: {list}, versión {n}.",
+    "refused": "La versión {n} de la lista no se guardó:",
+    "unreachable": "Las listas no se cargaron: el backend de la aplicación no respondió.",
+    "notSent": "La lista no se guardó: el backend de la aplicación no respondió.",
+    "none": "Esta lista no tiene entradas.",
+    "phase": "Fase",
+    "machineType": "Tipo de máquina",
+    "noMachine": "Ninguno",
+    "kind": "Tipo de paso",
+    "minutes": "SMV inicial",
+    "timeFrom": "SMV de",
+    "machineFrom": "Tipo de máquina de",
+    "fromStudy": "SMV de {study}, estimación; los minutos básicos se calculan a partir de él",
+    "changed": "Cambiado en esta instalación, estimación; el estudio publica {n}; los minutos básicos se calculan a partir de él",
+    "added": "Agregado en esta instalación, estimación",
+    "addedSmv": "Agregado en esta instalación, estimación; los minutos básicos se calculan a partir de él",
+    "estimated": "{value}, estimación",
+    "machineWord": {
+      "study": "El estudio",
+      "estimate": "Estimación",
+      "none": "—"
+    },
+    "studies": "Estudios de muestra",
+    "studyLine": "{citation}: {steps} de sus {operations} operaciones están aquí, y sus SMV publicados suman {sum} minutos; el estudio publica {printed}. Consultado el {retrieved}.",
+    "smvRule": "Cada tiempo inicial es un SMV, que ya incluye sus tolerancias. Un paso agregado a una secuencia conserva su SMV como sus minutos permitidos: sus minutos básicos se calculan a partir de él con las tolerancias de la secuencia. La fase y el tipo de un paso de estudio son estimaciones.",
+    "measured": "Todavía no se incluyen tiempos medidos."
   }
 }

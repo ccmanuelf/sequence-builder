@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
 import { i18n } from '@/i18n'
 import StepEditor from '@/screens/StepEditor.vue'
+import { withLists } from './listsFixture'
 
 // The editor mounted with Vue and the real AG Grid, in jsdom. Cells are edited the way a click and typing edit them,
 // and the test reads the request the editor sends. Only fetch is replaced; the backend's own answers are checked in
@@ -33,7 +34,8 @@ function opening() {
 }
 
 async function mountEditor(source: SequenceFile = opened, onCancel: () => void = () => {}, backend: ReturnType<typeof vi.fn> = opening()) {
-  vi.stubGlobal('fetch', backend)
+  // The lists the editor asks for as it opens are answered here, so `backend` sees only the calls a test is about.
+  vi.stubGlobal('fetch', vi.fn(withLists(backend as (path: string, init?: RequestInit) => Promise<Response>)))
   const host = document.createElement('div')
   document.body.append(host)
   const app = createApp({ render: () => h(StepEditor, { productKey: 'tee', opened: source, next: 2, onCancel }) }).use(i18n)
@@ -576,5 +578,128 @@ describe('a BasicMOST or MODAPTS step in the step editor', () => {
     await settle()
     expect([...host.querySelectorAll('[data-testid="codes-errors"] li')].map(li => li.textContent)).toEqual(['S10: A11: the index 11 is not on the index scale of the BasicMOST library Test 1 (0, 1, 6, 16)'])
     expect([cell(host, 'S10', 'tmu').textContent, cell(host, 'S10', 'basic').textContent]).toEqual(['', ''])
+  })
+})
+
+// The phase, machine type and stitch class cells pick from the built-in lists (tests/unit/listsFixture.ts, made up),
+// or take a value typed outside them, which the format allows; "Add from starter library" adds a starter step as a
+// step timed by estimate (SPEC D4, D5).
+describe('the built-in lists in the step editor', () => {
+  async function other(host: HTMLElement, opId: string, col: string, text: string) {
+    await pick(host, opId, col, '\u0000other')
+    const input = cell(host, opId, col).querySelector('input')!
+    expect(cell(host, opId, col).querySelector('select')).toBeNull()
+    input.value = text
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true }))
+    await settle()
+  }
+
+  async function sentContent(host: HTMLElement) {
+    const sent = saved()
+    vi.stubGlobal('fetch', sent)
+    await submit(host, 'Lists used')
+    expect(sent).toHaveBeenCalledTimes(1)
+    return JSON.parse(String(sent.mock.calls[0]![1].body)).content
+  }
+
+  it('offers each list\'s entries in the language on screen, and sends a picked machine type and stitch class by its English name', async () => {
+    i18n.global.locale.value = 'es'
+    const editor = await mountEditor()
+    mounted = editor
+    const { host } = editor
+    await open(host, 'S10', 'machineTool')
+    const options = [...cell(host, 'S10', 'machineTool').querySelectorAll('option')].map(option => option.textContent)
+    expect(options).toEqual(['Elija un tipo de máquina', 'Overlock', 'Recta de una aguja', 'Mesa manual', 'Escribir otro…'])
+    // Each option's value is the entry's English name, the text the file stores.
+    await pick(host, 'S10', 'machineTool', 'Single-needle lockstitch')
+    await pick(host, 'S10', 'stitchClass', '301 lockstitch')
+    expect(cell(host, 'S10', 'machineTool').textContent).toBe('Recta de una aguja')
+    // The name stored is shown in the language on screen wherever it is an entry's name in either language.
+    i18n.global.locale.value = 'en'
+    await settle()
+    expect(cell(host, 'S10', 'machineTool').textContent).toBe('Single-needle lockstitch')
+    const content = await sentContent(host)
+    expect(content.operations[0]).toMatchObject({ machine_tool: 'Single-needle lockstitch', stitch_class: '301 lockstitch' })
+  })
+
+  it('takes a machine type, a stitch class and a phase typed outside the lists; a typed phase joins the sequence\'s phases', async () => {
+    const editor = await mountEditor()
+    mounted = editor
+    const { host } = editor
+    await other(host, 'S10', 'machineTool', ' Walking foot ')
+    await other(host, 'S10', 'stitchClass', 'overlock')
+    await other(host, 'S10', 'phase', 'Top stitching')
+    expect([cell(host, 'S10', 'machineTool').textContent, cell(host, 'S10', 'phase').textContent]).toEqual(['Walking foot', 'Top stitching'])
+    // A typed name that is an entry's goes in as that entry; here "overlock" is no stitch class, so it stays as typed.
+    // A cell holding a typed value opens as its text box.
+    await type(host, 'S10', 'machineTool', 'MESA MANUAL')
+    expect(cell(host, 'S10', 'machineTool').textContent).toBe('Manual table')
+    const content = await sentContent(host)
+    expect(content.phases).toEqual([{ key: 'assembly', name: 'Assembly' }, { key: 'top_stitching', name: 'Top stitching' }])
+    expect(content.operations[0]).toMatchObject({ phase: 'top_stitching', machine_tool: 'Manual table', stitch_class: 'overlock' })
+  })
+
+  it('a cell holding a value outside its list opens as a text box holding it', async () => {
+    const editor = await mountEditor({ ...opened, operations: [{ ...opened.operations[0]!, machine_tool: 'Walking foot' }] })
+    mounted = editor
+    const { host } = editor
+    await open(host, 'S10', 'machineTool')
+    expect(cell(host, 'S10', 'machineTool').querySelector('input')!.value).toBe('Walking foot')
+  })
+
+  // The backend works the starter step's basic minutes back from its SMV with the allowances typed in the editor.
+  function starterBackend() {
+    const base = opening()
+    return vi.fn(async (path: string, init?: RequestInit) => {
+      if (path !== '/api/starter-steps/basic')
+        return base(path, init)
+      const body = JSON.parse(String(init!.body))
+      if (body.settings.personal_fatigue_percent === 'x')
+        return new Response(JSON.stringify({ errors: ['the version\'s personal fatigue percent "x" must be a number from 0 to 100'] }), { status: 422 })
+      return new Response(JSON.stringify({ smv: '0.3', allowance_factor: '1.15', smv_is_allowed: true, basic_min: '0.26087', basic_time_min: 0.26087, allowed_min: '0.3000005' }), { status: 200 })
+    })
+  }
+  const withAllowances: SequenceFile = { ...opened, settings: { settings_version: 1, allowance_form: 'add-on', personal_fatigue_percent: 15, machine_delay_percent: 5 } }
+
+  it('adds a starter step as a step timed by estimate, its basic minutes worked back from its SMV, with its phase, kind, machine type and source', async () => {
+    i18n.global.locale.value = 'es'
+    const backend = starterBackend()
+    const editor = await mountEditor(withAllowances, () => {}, backend)
+    mounted = editor
+    const { host } = editor
+    const picker = host.querySelector<HTMLSelectElement>('[data-testid="starter-add"] select')!
+    expect([...picker.querySelectorAll('optgroup')].map(group => group.label)).toEqual(['Someone (2020)', 'Agregado en esta instalación, estimación'])
+    expect([...picker.querySelectorAll('option')].slice(1).map(option => option.textContent?.trim())).toEqual(['Unir los hombros, 0,336 SMV', 'Cortar hilos, 0,3 SMV', 'Doblar la playera, 0,25 SMV'])
+    picker.value = 's2'
+    picker.dispatchEvent(new Event('change'))
+    await nextTick()
+    button(host, 'Agregar de la biblioteca inicial').click()
+    await settle()
+    const asked = backend.mock.calls.find(call => call[0] === '/api/starter-steps/basic')!
+    expect(JSON.parse(String(asked[1]!.body))).toEqual({ smv: 0.3, kind: 'manual', settings: withAllowances.settings })
+    expect(['operation', 'phase', 'kind', 'method', 'machineTool', 'basic'].map(col => cell(host, 'S20', col).textContent)).toEqual(['Cortar hilos', 'Dobladillo', 'Manual', 'Estimación', 'Mesa manual', '0,26087'])
+    const content = await sentContent(host)
+    expect(content.phases).toEqual([{ key: 'assembly', name: 'Assembly' }, { key: 'hemming', name: 'Dobladillo' }])
+    expect(content.operations[1]).toEqual({ op_id: 'S20', step: 20, phase: 'hemming', operation: 'Cortar hilos', kind: 'manual', predecessors: [], method: 'estimate', basic_time_min: 0.26087, time_basis: 'per_piece', source: 'estimated', machine_tool: 'Manual table', notes: 'Starter step: Someone 2020, MJ 1(1), estimate' })
+  })
+
+  it('shows the backend\'s refusal and adds no step when an allowance typed is not a number', async () => {
+    const editor = await mountEditor(withAllowances, () => {}, starterBackend())
+    mounted = editor
+    const { host } = editor
+    const allowance = host.querySelector<HTMLInputElement>('[data-testid="allowance-fields"] input')!
+    allowance.value = 'x'
+    allowance.dispatchEvent(new Event('input'))
+    await nextTick()
+    const picker = host.querySelector<HTMLSelectElement>('[data-testid="starter-add"] select')!
+    picker.value = 's2'
+    picker.dispatchEvent(new Event('change'))
+    await nextTick()
+    button(host, 'Add from starter library').click()
+    await settle()
+    expect(host.querySelector('[data-testid="editor-errors"]')!.textContent).toContain('The starter step was not added:')
+    expect(host.querySelector('[data-testid="editor-errors"]')!.textContent).toContain('the version\'s personal fatigue percent "x" must be a number from 0 to 100')
+    expect(host.querySelector('[row-id="S20"]')).toBeNull()
   })
 })

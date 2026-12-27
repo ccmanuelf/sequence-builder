@@ -10,7 +10,7 @@ from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from app import codes
+from app import builtin_lists, codes
 from app.allowances import exact, minutes
 from app.libraries import SYSTEMS, LibraryError, read_library
 from app.sequence_file import MAX_FILE_BYTES, SequenceFileError, read_sequence
@@ -36,6 +36,10 @@ def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None)
 
     @app.exception_handler(LibraryError)
     def library_refused(_request: Any, exc: LibraryError) -> JSONResponse:
+        return JSONResponse(status_code=422, content={"errors": exc.errors})
+
+    @app.exception_handler(builtin_lists.ListError)
+    def list_refused(_request: Any, exc: builtin_lists.ListError) -> JSONResponse:
         return JSONResponse(status_code=422, content={"errors": exc.errors})
 
     @app.exception_handler(codes.CodeError)
@@ -179,6 +183,43 @@ def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None)
         library = storage.newest_library(system) if system in SYSTEMS else None
         return codes.evaluate(system, body.get("codes"), body.get("pace_level"), library, body.get("speed_term"),
                               body.get("sewing"))
+
+    @app.get("/api/lists")
+    def lists() -> list[dict[str, Any]]:
+        # The newest version of each built-in list and of the starter library: what the page offers.
+        return storage.lists()
+
+    @app.get("/api/lists/{name}/versions")
+    def list_versions(name: str) -> list[dict[str, Any]]:
+        try:
+            return storage.list_versions(name)
+        except NotFound as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @app.get("/api/lists/{name}/versions/{version}")
+    def list_version(name: str, version: int) -> dict[str, Any]:
+        try:
+            return storage.list_version(name, version)
+        except NotFound as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @app.post("/api/lists/{name}/versions", status_code=201)
+    def save_list(name: str, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        based_on = body.get("based_on_version")
+        if isinstance(based_on, bool) or not isinstance(based_on, int):
+            raise HTTPException(status_code=422, detail="based_on_version must be a whole number")
+        try:
+            return storage.save_list(name, body.get("content"), based_on)
+        except NotFound as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except Conflict as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @app.post("/api/starter-steps/basic")
+    def starter_basic(body: Any = Body(...)) -> dict[str, Any]:
+        # A starter step added to the step editor: its basic minutes, worked back from its SMV with the allowances of
+        # the version being edited, so its allowed minutes are the SMV (app/builtin_lists.py, starter_basic).
+        return builtin_lists.starter_basic(body)
 
     # Mounted last, so it can't shadow a route. A missing folder stops the server at startup: build the frontend first.
     app.mount("/", StaticFiles(directory=frontend_dist, html=True), name="frontend")

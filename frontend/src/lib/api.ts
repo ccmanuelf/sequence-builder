@@ -192,6 +192,61 @@ export interface LibraryRow {
   in_use: boolean
 }
 
+// The built-in lists and the starter step library (backend/app/builtin_lists.py), each kept as numbered versions.
+export const ENTRY_LISTS = ['phases_sewing', 'phases_harness', 'machine_types', 'stitch_classes'] as const
+export const PHASE_LIST_NAMES = ['phases_sewing', 'phases_harness'] as const
+export const STARTER = 'starter_steps'
+export type EntryListName = typeof ENTRY_LISTS[number]
+export type ListName = EntryListName | typeof STARTER
+
+// A list entry: its key (for a phase, the phase key a sequence file holds) and its name in each language.
+export interface ListEntry { key: string, en: string, es: string }
+
+// A starter step. Its figure is an SMV, allowances included; a study's step also carries the SMV the study prints,
+// which an edit of smv never changes.
+export interface StarterStep {
+  key: string
+  study: string | null
+  en: string
+  es: string
+  phase: string
+  machine_type: string | null
+  machine_type_from: 'study' | 'estimate' | null
+  kind: Operation['kind']
+  smv: number | string
+  published_smv?: number
+}
+
+// A sample study (SPEC D4), with how many of its steps the version holds and the exact sum of their printed figures.
+export interface Study {
+  key: string
+  citation: string
+  short: string
+  url: string
+  retrieved: string
+  operations: number
+  printed_total: string
+  steps: number
+  published_sum: string
+}
+
+// A starter step's basic minutes for a version (POST /api/starter-steps/basic): its SMV ÷ the step's allowance factor,
+// stored by the figure rule, and the allowed minutes those give, which are the SMV or the SMV to 5 places.
+export interface StarterBasic {
+  smv: string
+  allowance_factor: string
+  smv_is_allowed: boolean
+  basic_min: string
+  basic_time_min: number
+  allowed_min: string
+}
+
+export interface ListVersionBase { version: number, based_on_version: number | null, saved_at: string }
+export type EntryListVersion = ListVersionBase & { name: EntryListName, content: { entries: ListEntry[] } }
+export type StarterVersion = ListVersionBase & { name: typeof STARTER, content: { steps: StarterStep[] }, studies: Study[] }
+export type ListVersion = EntryListVersion | StarterVersion
+export type ListContent = ListVersion['content']
+
 export class ApiError extends Error {
   constructor(readonly status: number, readonly messages: string[]) {
     super(messages.join('; '))
@@ -243,6 +298,24 @@ export const api = {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ system, codes, pace_level: paceLevel, speed_term: speedTerm, sewing: sewing ?? null }),
     }),
+  // The newest version of each built-in list and of the starter library.
+  lists: () => call<ListVersion[]>('/api/lists'),
+  listVersions: (name: ListName) => call<ListVersionBase[]>(`/api/lists/${name}/versions`),
+  listVersion: (name: ListName, version: number) => call<ListVersion>(`/api/lists/${name}/versions/${version}`),
+  // Saved as the list's next version, based on the newest, which the backend checks.
+  saveList: (name: ListName, content: ListContent, basedOnVersion: number) =>
+    call<ListVersion>(`/api/lists/${name}/versions`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ based_on_version: basedOnVersion, content }),
+    }),
+  // A starter step's basic minutes, worked back from its SMV with the allowances of the version being edited.
+  starterBasic: (smv: number | string, kind: string, settings: Record<string, unknown>) =>
+    call<StarterBasic>('/api/starter-steps/basic', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ smv, kind, settings }),
+    }),
   saveVersion: (key: string, content: SequenceContent, basedOnVersion: number | null) =>
     call<SequenceFile>(`/api/products/${encodeURIComponent(key)}/versions`, {
       method: 'POST',
@@ -274,9 +347,3 @@ export const KINDS = ['manual', 'machine_held', 'bundle_handling'] as const
 
 // A step's time basis (format v1, operation.time_basis): its minutes are per piece, or per bundle.
 export const TIME_BASES = ['per_piece', 'per_bundle'] as const
-
-// The built-in phase lists, per domain (SPEC D5). Each is a phase key in the format; its name comes from the locale.
-export const PHASE_LISTS = [
-  { domain: 'sewing', phases: ['cutting', 'prep', 'fusing', 'assembly', 'attachment', 'closure', 'finishing', 'hemming', 'labeling', 'qc', 'pressing', 'packing'] },
-  { domain: 'harness', phases: ['kitting', 'cut_strip', 'crimp', 'route', 'splice', 'harness_assembly', 'test', 'label', 'pack'] },
-] as const
