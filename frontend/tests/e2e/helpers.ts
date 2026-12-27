@@ -148,25 +148,18 @@ export async function goToDark(page: Page) {
   await page.waitForFunction(() => document.documentElement.classList.contains('dark'))
 }
 
-// The innermost elements that reach past the window's right edge, for a failed sideways-scroll check to name what is
-// too wide (tag, test id, class and the start of its text).
+// The outermost elements that reach past the window's right edge, for a failed sideways-scroll check to name the box
+// that is too wide (tag, test id, class, right edge, scroll width and the start of its text), fixed ones left out.
 export async function wideElements(page: Page) {
   return page.evaluate(() => {
-    // An element inside a box that clips or scrolls on its own (a grid, a table wrapper) cannot widen the page.
-    const clipped = (e: Element) => {
-      for (let a = e.parentElement; a && a !== document.body; a = a.parentElement) {
-        if (getComputedStyle(a).overflowX !== 'visible')
-          return true
-      }
-      return false
-    }
-    const past = [...document.querySelectorAll('body *')]
-      .filter(e => e.getBoundingClientRect().right > window.innerWidth + 0.5 && !clipped(e))
-    return past.filter(e => ![...e.children].some(c => past.includes(c))).slice(0, 8).map(e => ({
+    const past = new Set([...document.querySelectorAll('body *')]
+      .filter(e => getComputedStyle(e).position !== 'fixed' && e.getBoundingClientRect().right > window.innerWidth + 0.5))
+    return [...past].filter(e => !e.parentElement || !past.has(e.parentElement)).slice(0, 8).map(e => ({
       tag: e.tagName.toLowerCase(),
       testid: e.getAttribute('data-testid'),
       class: e.getAttribute('class'),
       right: Math.round(e.getBoundingClientRect().right),
+      scroll: e.scrollWidth,
       text: (e.textContent ?? '').trim().slice(0, 60),
     }))
   })
