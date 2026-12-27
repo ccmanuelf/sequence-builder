@@ -1,0 +1,189 @@
+{
+  "app": {
+    "title": "Plantilla web",
+    "subtitle": "Aspecto de calculadora · datos de muestra inventados",
+    "footer": "Por Manuel Campos · tipografías: Archivo y Source Sans 3, SIL Open Font License · iconos: Tabler Icons, licencia MIT"
+  },
+  "shell": {
+    "language": "Idioma de la interfaz",
+    "english": "Inglés",
+    "spanish": "Español",
+    "apiConnected": "API conectada",
+    "apiUnreachable": "API no disponible",
+    "dark": "Oscuro",
+    "motion": "Animación"
+  },
+  "grid": {
+    "noRows": "No hay filas que mostrar"
+  },
+  "sample": {
+    "tabs": {
+      "workload": "Carga de trabajo",
+      "about": "Acerca de este ejemplo"
+    },
+    "about": "Esta pantalla usa datos inventados para mostrar cómo trabajan juntas las piezas compartidas. Borra src/sample y reemplázalo cuando empiece una aplicación.",
+    "capacityLabel": "Capacidad semanal (horas)",
+    "capacityApplied": "Capacidad fijada en {hours} horas",
+    "capacityInvalid": "Ingresa una capacidad mayor que cero",
+    "apply": "Aplicar capacidad",
+    "reset": "Restablecer",
+    "optimize": {
+      "menu": "Optimizar",
+      "moveHours": "Mover horas",
+      "moveHoursHint": "Pasa horas del equipo más ocupado al menos ocupado.",
+      "evenOut": "Igualar horas",
+      "evenOutHint": "Da a cada equipo las mismas horas y conserva el total."
+    },
+    "selected": "Seleccionado: {name}",
+    "noneSelected": "Ningún equipo seleccionado",
+    "teams": "{count} equipos",
+    "overCapacityCount": "{count} sobre capacidad",
+    "statusHelpLabel": "Qué significan los estados",
+    "statusHelp": "Con holgura es menos del 90% de la capacidad, Ajustado es del 90% al 100%, Sobre capacidad es más del 100%.",
+    "columns": {
+      "team": "Equipo",
+      "assigned": "Asignadas",
+      "capacity": "Capacidad",
+      "load": "Carga %",
+      "status": "Estado"
+    },
+    "status": {
+      "success": "Con holgura",
+      "warning": "Ajustado",
+      "danger": "Sobre capacidad"
+    },
+    "unitLabel": "Unidad de la gráfica",
+    "unitHours": "Horas",
+    "unitPercent": "Porcentaje",
+    "chartLabel": "Gráfica de barras con la carga de cada equipo. La tabla de al lado tiene los mismos números.",
+    "section": "Muestra de tabla y gráfica"
+  },
+  "calc": {
+    "atLeast": "Al menos",
+    "undo": "Deshacer",
+    "seeTheMath": "Ver el cálculo",
+    "mathTitle": "El cálculo detrás de cada número",
+    "mathLead": "cada fórmula y, debajo, los números de este cálculo, para revisarla con una calculadora",
+    "mathRead": "Los nombres entre paréntesis son datos o resultados anteriores. Resuelva primero los paréntesis de adentro. \"Redondeo hacia arriba de\" es el siguiente número entero.",
+    "words": {
+      "roundUp": "redondeo hacia arriba de",
+      "larger": "el mayor de",
+      "smaller": "el menor de"
+    },
+    "guide": {
+      "name": "Guía paso a paso",
+      "short": "Guía",
+      "on": "Encendida",
+      "off": "Apagada"
+    },
+    "sample": {
+      "label": "Orden de muestra.",
+      "own": "El sistema se puede configurar para adaptarse a sus requisitos y a las condiciones de su taller."
+    },
+    "role": {
+      "group": "Rol de la cuenta",
+      "reader": "Lector",
+      "creator": "Creador",
+      "poweruser": "PowerUser",
+      "admin": "Admin",
+      "short": {
+        "reader": "Lector",
+        "creator": "Creador",
+        "poweruser": "Power",
+        "admin": "Admin"
+      }
+    },
+    "paste": {
+      "notInList": "Lo pegado, \"{raw}\", no está en la lista",
+      "notNumber": "Lo pegado, \"{raw}\", no es un número",
+      "ambiguous": "Lo pegado, \"{raw}\", puede ser miles o un decimal; escríbalo con punto"
+    }
+  },
+  "calcSample": {
+    "answerLabel": "Horas para coser esta orden",
+    "answerLabelAtLeast": "Al menos estas horas",
+    "unit": "horas",
+    "empty": "Capture una orden para ver las horas",
+    "shareOfShift": "{share} de un turno de {hours} h",
+    "shifts": "{shifts} turnos de {hours} h",
+    "atLeastLine": "Al menos {line}",
+    "over": "Necesita {hours} horas más, cerca de {extra} turno extra | Necesita {hours} horas más, cerca de {extra} turnos extra",
+    "overAtLeast": "Necesita al menos {hours} horas más; aún falta contar una línea",
+    "notCounted": "Aún falta contar una línea, así que la orden toma al menos este tiempo",
+    "sampleSource": "Números inventados, para probar la pantalla.",
+    "startOwn": "Empezar mi propia orden",
+    "loadSample": "Cargar la orden de muestra",
+    "order": "Orden",
+    "addLine": "Agregar línea",
+    "legend": "* obligatorio. Los resultados cambian mientras escribe. Puede pegar filas de una hoja de cálculo, y Enter en el último campo agrega una línea.",
+    "line": "Línea {n}",
+    "duplicate": "Duplicar la línea {n}",
+    "remove": "Quitar la línea {n}",
+    "removed": "Línea {n} quitada",
+    "undoRemove": "Deshacer quitar la línea {n}",
+    "sampleLoaded": "Orden de muestra cargada; sus líneas se reemplazaron",
+    "undoSample": "Deshacer cargar la orden de muestra",
+    "cleared": "Orden borrada",
+    "undoClear": "Deshacer borrar la orden",
+    "pasted": "Se pegó {rows} fila en la línea {first}: {filled} valores. | Se pegaron {rows} filas en las líneas {first} a {last}: {filled} valores.",
+    "pastedFlagged": "{count} necesita revisión. | {count} necesitan revisión.",
+    "pastedExtra": "{count} celda de más quedó fuera. | {count} celdas de más quedaron fuera.",
+    "undoPaste": "Deshacer lo pegado",
+    "horizon": "Horizonte de planeación",
+    "horizonValue": "{n} turno | {n} turnos",
+    "horizonLess": "Un turno menos",
+    "horizonMore": "Un turno más",
+    "settings": "Ajustes que usó este cálculo",
+    "locked": "Un PowerUser fija estos valores para su taller.",
+    "fields": {
+      "item": "Artículo",
+      "quantity": "Cantidad, pzas",
+      "minutes": "Minutos por pieza"
+    },
+    "problem": {
+      "needed": "Se necesita para planear esta línea",
+      "positive": "Escriba un número mayor que cero",
+      "whole": "Escriba piezas enteras"
+    },
+    "guide": {
+      "sample": "Esta es una orden de muestra. Cambie cualquier valor, o empiece su propia orden, y la guía lo lleva campo por campo.",
+      "item": "Sigue: línea {n}, el artículo a coser.",
+      "quantity": "Sigue: línea {n}, cuántas piezas.",
+      "minutes": "Sigue: línea {n}, los minutos que toma una pieza.",
+      "done": "Todas las líneas cuentan. Agregue una línea o pegue filas de una hoja de cálculo."
+    },
+    "names": {
+      "pieces": "Piezas",
+      "quantity": "Cantidad, línea {n}",
+      "minutesPerPiece": "Minutos por pieza, línea {n}",
+      "lineMinutes": "Minutos, línea {n}",
+      "orderMinutes": "Minutos de la orden",
+      "shiftHours": "Turno, h",
+      "operators": "Operadores",
+      "efficiency": "Eficiencia, en decimal",
+      "minutesPerHour": "60 min por h",
+      "teamHours": "Horas del equipo por turno",
+      "shifts": "Turnos necesarios",
+      "hours": "Horas",
+      "horizon": "Horizonte, turnos",
+      "pastHorizon": "Horas más allá del horizonte",
+      "rate": "Tarifa de mano de obra, $ por h",
+      "laborCost": "Costo de mano de obra, $",
+      "costPerPiece": "Costo por pieza, $"
+    },
+    "steps": {
+      "order": "Orden",
+      "orderResult": "{pieces} piezas",
+      "minutes": "Minutos",
+      "minutesResult": "{minutes} min",
+      "hours": "Horas",
+      "hoursResult": "{hours} h",
+      "cost": "Costo",
+      "costResult": "${cost}"
+    },
+    "section": "Muestra de calculadora",
+    "clearOrder": "Borrar la orden",
+    "clearQuestion": "¿Borrar todas las líneas de su orden?",
+    "keepEditing": "Seguir editando"
+  }
+}

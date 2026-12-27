@@ -1,0 +1,189 @@
+{
+  "app": {
+    "title": "Web starter",
+    "subtitle": "Calculator look · made-up sample data",
+    "footer": "By Manuel Campos · fonts: Archivo and Source Sans 3, SIL Open Font License · icons: Tabler Icons, MIT License"
+  },
+  "shell": {
+    "language": "Interface language",
+    "english": "English",
+    "spanish": "Spanish",
+    "apiConnected": "API connected",
+    "apiUnreachable": "API not reachable",
+    "dark": "Dark",
+    "motion": "Motion"
+  },
+  "grid": {
+    "noRows": "No rows to show"
+  },
+  "sample": {
+    "tabs": {
+      "workload": "Workload",
+      "about": "About this sample"
+    },
+    "about": "This screen uses made-up data to show the shared pieces working together. Delete src/sample and replace it when an app starts.",
+    "capacityLabel": "Weekly capacity (hours)",
+    "capacityApplied": "Capacity set to {hours} hours",
+    "capacityInvalid": "Enter a capacity above zero",
+    "apply": "Apply capacity",
+    "reset": "Reset",
+    "optimize": {
+      "menu": "Optimize",
+      "moveHours": "Move hours",
+      "moveHoursHint": "Moves hours from the busiest team to the least busy one.",
+      "evenOut": "Even out hours",
+      "evenOutHint": "Gives every team the same hours, keeping the total."
+    },
+    "selected": "Selected: {name}",
+    "noneSelected": "No team selected",
+    "teams": "{count} teams",
+    "overCapacityCount": "{count} over capacity",
+    "statusHelpLabel": "What the statuses mean",
+    "statusHelp": "On track is below 90% of capacity, Tight is 90% to 100%, Over capacity is above 100%.",
+    "columns": {
+      "team": "Team",
+      "assigned": "Assigned",
+      "capacity": "Capacity",
+      "load": "Load %",
+      "status": "Status"
+    },
+    "status": {
+      "success": "On track",
+      "warning": "Tight",
+      "danger": "Over capacity"
+    },
+    "unitLabel": "Chart unit",
+    "unitHours": "Hours",
+    "unitPercent": "Percent",
+    "chartLabel": "Bar chart of each team's workload. The grid beside it holds the same numbers.",
+    "section": "Grid and chart sample"
+  },
+  "calc": {
+    "atLeast": "At least",
+    "undo": "Undo",
+    "seeTheMath": "See the math",
+    "mathTitle": "The math behind every number",
+    "mathLead": "each formula, then this run's numbers in it, so you can check it with a calculator",
+    "mathRead": "Names in parentheses are inputs or earlier results. Work the innermost parentheses first. \"Round up of\" means the next whole number.",
+    "words": {
+      "roundUp": "round up of",
+      "larger": "larger of",
+      "smaller": "smaller of"
+    },
+    "guide": {
+      "name": "Step-by-step guide",
+      "short": "Guide",
+      "on": "On",
+      "off": "Off"
+    },
+    "sample": {
+      "label": "Sample order.",
+      "own": "The system is configurable to be adapted to your custom requirements and shop conditions."
+    },
+    "role": {
+      "group": "Account role",
+      "reader": "Reader",
+      "creator": "Creator",
+      "poweruser": "PowerUser",
+      "admin": "Admin",
+      "short": {
+        "reader": "Reader",
+        "creator": "Creator",
+        "poweruser": "Power",
+        "admin": "Admin"
+      }
+    },
+    "paste": {
+      "notInList": "Pasted \"{raw}\" is not in the list",
+      "notNumber": "Pasted \"{raw}\" is not a number",
+      "ambiguous": "Pasted \"{raw}\" could be thousands or a decimal; type it with a point"
+    }
+  },
+  "calcSample": {
+    "answerLabel": "Hours to sew this order",
+    "answerLabelAtLeast": "At least this many hours",
+    "unit": "hours",
+    "empty": "Enter an order to see the hours",
+    "shareOfShift": "{share} of an {hours} h shift",
+    "shifts": "{shifts} shifts of {hours} h",
+    "atLeastLine": "At least {line}",
+    "over": "Needs {hours} more hours, about {extra} extra shift | Needs {hours} more hours, about {extra} extra shifts",
+    "overAtLeast": "Needs at least {hours} more hours; a line is not counted yet",
+    "notCounted": "A line is not counted yet, so the order takes at least this long",
+    "sampleSource": "Made-up numbers, to try the screen.",
+    "startOwn": "Start my own order",
+    "loadSample": "Load sample order",
+    "order": "Order",
+    "addLine": "Add line",
+    "legend": "* required. Results update as you type. You can paste rows from a spreadsheet, and Enter on the last field adds a line.",
+    "line": "Line {n}",
+    "duplicate": "Duplicate line {n}",
+    "remove": "Remove line {n}",
+    "removed": "Line {n} removed",
+    "undoRemove": "Undo removing line {n}",
+    "sampleLoaded": "Sample order loaded; your lines were replaced",
+    "undoSample": "Undo loading the sample order",
+    "cleared": "Order cleared",
+    "undoClear": "Undo clearing the order",
+    "pasted": "Pasted {rows} row into line {first}: {filled} values filled. | Pasted {rows} rows into lines {first} to {last}: {filled} values filled.",
+    "pastedFlagged": "{count} needs a look. | {count} need a look.",
+    "pastedExtra": "{count} extra cell left out. | {count} extra cells left out.",
+    "undoPaste": "Undo the paste",
+    "horizon": "Planning horizon",
+    "horizonValue": "{n} shift | {n} shifts",
+    "horizonLess": "One shift less",
+    "horizonMore": "One shift more",
+    "settings": "Settings this run used",
+    "locked": "A PowerUser sets these values for your shop.",
+    "fields": {
+      "item": "Item",
+      "quantity": "Quantity, pcs",
+      "minutes": "Minutes per piece"
+    },
+    "problem": {
+      "needed": "Needed to plan this line",
+      "positive": "Enter a number above zero",
+      "whole": "Enter whole pieces"
+    },
+    "guide": {
+      "sample": "This is a sample order. Change any value, or start your own order, and the guide takes you field by field.",
+      "item": "Next: line {n}, the item to sew.",
+      "quantity": "Next: line {n}, how many pieces.",
+      "minutes": "Next: line {n}, the minutes one piece takes.",
+      "done": "Every line is counted. Add a line, or paste rows from a spreadsheet."
+    },
+    "names": {
+      "pieces": "Pieces",
+      "quantity": "Quantity, line {n}",
+      "minutesPerPiece": "Minutes per piece, line {n}",
+      "lineMinutes": "Minutes, line {n}",
+      "orderMinutes": "Order minutes",
+      "shiftHours": "Shift, h",
+      "operators": "Operators",
+      "efficiency": "Efficiency, as a decimal",
+      "minutesPerHour": "60 min per h",
+      "teamHours": "Team hours per shift",
+      "shifts": "Shifts needed",
+      "hours": "Hours",
+      "horizon": "Horizon, shifts",
+      "pastHorizon": "Hours past the horizon",
+      "rate": "Labor rate, $ per h",
+      "laborCost": "Labor cost, $",
+      "costPerPiece": "Cost per piece, $"
+    },
+    "steps": {
+      "order": "Order",
+      "orderResult": "{pieces} pieces",
+      "minutes": "Minutes",
+      "minutesResult": "{minutes} min",
+      "hours": "Hours",
+      "hoursResult": "{hours} h",
+      "cost": "Cost",
+      "costResult": "${cost}"
+    },
+    "section": "Calculator sample",
+    "clearOrder": "Clear the order",
+    "clearQuestion": "Clear every line of your order?",
+    "keepEditing": "Keep editing"
+  }
+}
