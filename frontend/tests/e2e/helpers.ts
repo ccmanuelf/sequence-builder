@@ -148,19 +148,33 @@ export async function goToDark(page: Page) {
   await page.waitForFunction(() => document.documentElement.classList.contains('dark'))
 }
 
-// The outermost elements that reach past the window's right edge, for a failed sideways-scroll check to name the box
-// that is too wide (tag, test id, class, right edge, scroll width and the start of its text), fixed ones left out.
+// For a failed sideways-scroll check: walks down from the body, at each level hiding one child at a time, and follows
+// the child whose hiding brings the page's width back to the window, naming each box on that path (tag, test id,
+// class, its box's left and right edges and its scroll width). Everything hidden is shown again before it returns.
 export async function wideElements(page: Page) {
   return page.evaluate(() => {
-    const past = new Set([...document.querySelectorAll('body *')]
-      .filter(e => getComputedStyle(e).position !== 'fixed' && e.getBoundingClientRect().right > window.innerWidth + 0.5))
-    return [...past].filter(e => !e.parentElement || !past.has(e.parentElement)).slice(0, 8).map(e => ({
-      tag: e.tagName.toLowerCase(),
-      testid: e.getAttribute('data-testid'),
-      class: e.getAttribute('class'),
-      right: Math.round(e.getBoundingClientRect().right),
-      scroll: e.scrollWidth,
-      text: (e.textContent ?? '').trim().slice(0, 60),
-    }))
+    const wide = () => document.documentElement.scrollWidth > window.innerWidth
+    const path: object[] = []
+    let at: Element = document.body
+    for (let depth = 0; depth < 40 && wide(); depth++) {
+      let next: HTMLElement | null = null
+      for (const child of [...at.children] as HTMLElement[]) {
+        const before = child.style.display
+        child.style.display = 'none'
+        const fits = !wide()
+        child.style.display = before
+        if (fits) {
+          next = child
+          break
+        }
+      }
+      if (!next)
+        break
+      const box = next.getBoundingClientRect()
+      path.push({ tag: next.tagName.toLowerCase(), testid: next.getAttribute('data-testid'), class: next.getAttribute('class'),
+        left: Math.round(box.left), right: Math.round(box.right), scroll: next.scrollWidth })
+      at = next
+    }
+    return path
   })
 }
