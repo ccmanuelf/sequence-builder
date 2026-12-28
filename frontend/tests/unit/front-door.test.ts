@@ -1,8 +1,10 @@
 import type { ReleasedRow, SequenceFile, VersionMinutes } from '@/lib/api'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
 import { i18n } from '@/i18n'
 import FrontDoor from '@/screens/FrontDoor.vue'
+import { setSession } from '@/lib/session'
+import { SOLO } from './sessionFixture'
 
 // The front door mounted with Vue, in jsdom (SPEC S1, AC8). Only fetch is replaced, answering as the backend does; the
 // backend's own answers are checked in backend/tests/test_front_door.py and through the browser in
@@ -63,6 +65,8 @@ function backend(empty = false) {
 }
 
 let unmount: (() => void) | undefined
+// The one user of solo mode, Admin, as the app reads it before any screen shows (App.vue).
+beforeEach(() => setSession(SOLO))
 afterEach(() => {
   unmount?.()
   vi.unstubAllGlobals()

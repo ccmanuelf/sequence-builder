@@ -3,6 +3,7 @@ import { createApp, h } from 'vue'
 import App from '@/App.vue'
 import { i18n } from '@/i18n'
 import { withLists } from './listsFixture'
+import { SOLO } from './sessionFixture'
 
 // The app's screens, mounted whole in jsdom: the front door first (SPEC S1), the engineer screens one tap away, and
 // "#products" in the address keeping that screen on a reload. Only fetch is replaced: no product is saved or released.
@@ -17,7 +18,7 @@ afterEach(() => {
 
 async function mountApp() {
   vi.stubGlobal('fetch', vi.fn(withLists(async (path: string) => new Response(
-    path === '/api/session' ? '{"mode":"solo","role":"admin"}' : path === '/api/health' ? '{"status":"ok"}' : '[]',
+    path === '/api/session' ? JSON.stringify(SOLO) : path === '/api/health' ? '{"status":"ok"}' : '[]',
     { status: 200 },
   ))))
   const host = document.createElement('div')

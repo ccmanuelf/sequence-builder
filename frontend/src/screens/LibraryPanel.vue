@@ -4,6 +4,7 @@ import { IconUpload } from '@tabler/icons-vue'
 import { onMounted, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { api, ApiError } from '@/lib/api'
+import { useCan } from '@/lib/session'
 
 // The time-system libraries: load a library file and see the ones loaded (SPEC S3). The app ships no time-system
 // table, so the user loads one. The file goes to the backend as it is, and the backend checks it and stores it, never
@@ -18,6 +19,8 @@ const listed = ref(false)
 const message = ref('')
 const errors = ref<{ heading: string, messages: string[] } | null>(null)
 const loading = ref(false)
+// Loading a library sets what everyone's codes are looked up in: a PowerUser's or an Admin's (backend/app/access.py).
+const mayLoad = useCan('change_settings')
 
 async function list() {
   try {
@@ -64,7 +67,7 @@ onMounted(list)
       <h4 id="libraries-heading" class="mb-1 text-heading-compact">{{ t('libraries.heading') }}</h4>
       <p class="text-subtle-foreground">{{ t('libraries.help') }}</p>
     </div>
-    <div>
+    <div v-if="mayLoad">
       <label :for="inputId" class="obtn" :aria-disabled="loading">
         <IconUpload class="ic" aria-hidden="true" />{{ t('libraries.load') }}
       </label>

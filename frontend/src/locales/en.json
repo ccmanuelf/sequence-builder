@@ -67,6 +67,14 @@
       "creator": "Creator",
       "poweruser": "PowerUser",
       "admin": "Admin"
+    },
+    "signOut": "Sign out",
+    "signIn": {
+      "heading": "Sign in",
+      "lead": "This install is in team mode: sign in with your account.",
+      "name": "Account name",
+      "password": "Password",
+      "submit": "Sign in"
     }
   },
   "products": {
@@ -436,9 +444,14 @@
       "anatomy": {
         "title": "Anatomy reveal",
         "p1": "With pictures or tech-pack pages, no sample, \"Anatomy reveal\" on a version, or \"Anatomy reveal of a new product\", starts a parts map. Upload PNG or JPEG pictures; larger ones shrink to 1600 px. Drag a box for each part; give it its own name, phase and steps: starter steps or loaded library codes. A starter step adds ((SMV) ÷ (its allowance factor)); a code, its system's minutes. Saving adds each step tagged estimated and keeps the map.",
-        "p2": "Where the owner switched the AI draft on in Settings, with Claude Code installed, \"Draft the parts with AI\" comes first, after you confirm its notice: it sends the pictures and the library's step list to Anthropic through the Claude Code CLI. You review its parts before saving. The public demo never calls AI; mark by hand.",
+        "p2": "Where a PowerUser or Admin switched the AI draft on in Settings, with Claude Code installed, \"Draft the parts with AI\" comes first, after you confirm its notice: it sends the pictures and the library's step list to Anthropic through the Claude Code CLI. You review its parts before saving. The public demo never calls AI.",
         "p3": "A later teardown of that version can name the part each seam corrects; its steps replace that part's estimates, recorded on the map.",
         "example": "Example (the SMVs are the starter library's, from the first sample study): part \"Hem\" with the starter steps \"Hem the bottom\" (SMV 0.389, machine-sewn) and \"Final thread trim\" (SMV 0.429, manual), at 15% personal and fatigue and 5% machine delay. Hem the bottom = ((0.389) ÷ ((1) + (0.15) + (0.05))) = 0.32417. Final thread trim = ((0.429) ÷ ((1) + (0.15))) = 0.37304. Part's basic minutes = ((0.32417) + (0.37304)) = 0.69721."
+      },
+      "team": {
+        "title": "Team mode and roles",
+        "p1": "In solo mode, the default, the app runs on your own machine with no sign-in, you are Admin, and it answers that machine only. In team mode four roles decide what each account sees and changes: a Reader opens and reviews; a Creator also makes and edits drafts, studies, teardowns, parts maps and imports; a PowerUser also releases versions and changes what others use; an Admin also manages accounts.",
+        "p2": "An Admin turns team mode on under \"Team mode and accounts\", naming their own account and a password of at least 15 characters first, so they are not locked out. Then everyone signs in; the page hides what a role may not use, and the backend refuses it anyway. Accounts are disabled, never deleted. The engineer position is off by default and changes no permission. Shared over the network, the app needs https in front: the README says how. The public demo stays in solo mode."
       }
     }
   },
@@ -618,13 +631,15 @@
     "approveWide": "Approve tagged wide spread and save version {n}",
     "wideTag": "wide spread",
     "saved": "Version {n} saved with {id} measured; the video was deleted.",
-    "approveOwner": "Only the study's owner approves it, and this session is not that owner.",
+    "approveOwner": "Only a Creator, PowerUser or Admin account approves a study.",
     "approveStills": "Cycles {cycles} have no still yet, so the study can't be approved: undo back to them and mark them again.",
     "discard": "Discard this study",
     "discardConfirm": "Discard study {n}? Its video, marks, ratings and stills are deleted, and it can't be undone. The version studied stays as it is.",
     "discardYes": "Yes, discard study {n}",
     "discardNo": "Keep it",
-    "discarded": "Study {n} was discarded: its video, marks, ratings and stills were deleted."
+    "discarded": "Study {n} was discarded: its video, marks, ratings and stills were deleted.",
+    "owner": "The study's default owner: the supervisor.",
+    "ownerEngineer": "The study's default owner: the supervisor, or the engineer."
   },
   "teardown": {
     "open": "Teardown",
@@ -694,7 +709,7 @@
     "totalLine": "Basic minutes = {parts} = {basic}",
     "save": "Save version {n} with these seams",
     "saveNew": "Save {name} as version 1",
-    "saveOwner": "Only the teardown's owner, the supervisor or planner, saves it.",
+    "saveOwner": "Only a Creator, PowerUser or Admin account saves a teardown; its default owner is the supervisor or planner.",
     "saveStills": "Seams {seams} have no still yet: undo back to them and mark them again.",
     "fillFirst": "Save every seam's details, each one worked out, before the teardown is saved.",
     "discard": "Discard this teardown",
@@ -768,7 +783,7 @@
     "saveParts": "Save the parts first.",
     "save": "Save version {n} with these parts",
     "saveNew": "Save {name} as version 1",
-    "saveOwner": "Only the parts map's owner, the planner, saves it.",
+    "saveOwner": "Only a Creator, PowerUser or Admin account saves a parts map; its default owner is the planner.",
     "corrections": "Corrections by later teardowns",
     "correction": "Part {part} corrected by teardown {teardown} in version {v}",
     "discard": "Discard this parts map",
@@ -785,7 +800,49 @@
     "aiOnMissing": "The AI draft is on, but the claude executable is not found on this machine, so parts are marked by hand.",
     "switchOn": "Switch the AI draft on",
     "switchOff": "Switch the AI draft off",
-    "ownerOnly": "Only the install's owner changes this setting.",
+    "ownerOnly": "Only a PowerUser or an Admin changes this setting.",
     "demo": "The public demo never calls AI: parts are marked by hand."
+  },
+  "team": {
+    "heading": "Team mode and accounts",
+    "soloLead": "Solo mode: this install has one user, the Admin, with no sign-in. In team mode everyone signs in with an account, and its role decides what it sees and changes.",
+    "ownName": "Your account name",
+    "ownPassword": "Your password",
+    "repeat": "Repeat the password",
+    "mismatch": "The two passwords differ.",
+    "turnOn": "Turn team mode on",
+    "confirmOn": "Turn team mode on? From then on everyone signs in, and you sign in as {name}, an Admin.",
+    "yesOn": "Yes, turn it on",
+    "notNow": "Not now",
+    "accounts": "Accounts",
+    "keptNote": "An account is never deleted: disable it, and its history stays.",
+    "name": "Account name",
+    "role": "Role",
+    "status": "Status",
+    "enabled": "Enabled",
+    "disabledWord": "Disabled",
+    "disable": "Disable",
+    "enable": "Enable",
+    "roleOf": "Role of {name}",
+    "disableNamed": "Disable {name}",
+    "enableNamed": "Enable {name}",
+    "newPasswordFor": "New password for {name}",
+    "reset": "Reset password",
+    "resetNamed": "Reset the password of {name}",
+    "resetDone": "The password of {name} is reset, and its sessions ended.",
+    "newHeading": "New account",
+    "password": "Password",
+    "create": "Create the account",
+    "created": "Account {name} created, as {role}.",
+    "turnOff": "Turn team mode off",
+    "confirmOff": "Turn team mode off? Everyone is signed out, and anyone who opens the app is Admin with no sign-in. The accounts are kept.",
+    "yesOff": "Yes, turn it off",
+    "engineerHeading": "Engineer position",
+    "engineerWhat": "Off by default. Switched on, the app names the engineer beside the supervisor as a Self-doc study's owner. It changes no permission.",
+    "engineerOn": "The engineer position is on.",
+    "engineerOff": "The engineer position is off.",
+    "switchEngineerOn": "Switch the engineer position on",
+    "switchEngineerOff": "Switch the engineer position off",
+    "demo": "The public demo stays in solo mode."
   }
 }

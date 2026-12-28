@@ -1,13 +1,17 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
 import { i18n } from '@/i18n'
 import ProductList from '@/screens/ProductList.vue'
 import { withLists } from './listsFixture'
+import { setSession } from '@/lib/session'
+import { SOLO } from './sessionFixture'
 
 // The new product form, mounted with Vue in jsdom. Only fetch is replaced: the product list loads empty.
 const settle = () => new Promise(resolve => setTimeout(resolve, 20))
 
 let unmount: (() => void) | undefined
+// The one user of solo mode, Admin, as the app reads it before any screen shows (App.vue).
+beforeEach(() => setSession(SOLO))
 afterEach(() => {
   unmount?.()
   vi.unstubAllGlobals()

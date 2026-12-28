@@ -7,6 +7,7 @@ import { i18n } from '@/i18n'
 import { videoTypeOf } from '@/lib/api'
 import { marksNeeded, missingStills, RATINGS, sizeText, withCycleRating, withMark } from '@/lib/study'
 import StudyPanel from '@/screens/StudyPanel.vue'
+import { SOLO, sessionAs } from './sessionFixture'
 
 // The Self-doc study screen mounted with Vue, in jsdom (SPEC S4, AC5). Only fetch and the still taken from the video
 // are replaced: jsdom draws no video frames. The backend's own answers, the readings, the spread check and the basic
@@ -81,7 +82,7 @@ afterEach(() => {
 
 async function mountPanel(answers: Record<string, unknown>, locale: 'en' | 'es' = 'en') {
   i18n.global.locale.value = locale
-  const fetched = backend({ 'GET /api/session': { mode: 'solo', role: 'admin' }, ...answers })
+  const fetched = backend({ 'GET /api/session': SOLO, ...answers })
   vi.stubGlobal('fetch', fetched)
   const saved: number[] = []
   const host = document.createElement('div')
@@ -237,7 +238,7 @@ describe('the Self-doc study screen', () => {
 
   it('says why approval is not offered when the session may not approve', async () => {
     const { host } = await mountPanel({
-      'GET /api/session': { mode: 'team', role: 'operator' },
+      'GET /api/session': sessionAs('reader'),
       'GET /api/features': features(true),
       'GET /api/products/tee/studies': [complete()],
     })
@@ -245,6 +246,14 @@ describe('the Self-doc study screen', () => {
     await settle()
     expect(host.querySelector('[data-testid="study-approve"]')).toBeNull()
     expect(clean(host.querySelector('[data-testid="study-approve-why"]'))).toBe(i18n.global.t('study.approveOwner'))
+  })
+
+  it('names the supervisor as the study\'s owner, and the engineer too once that position is on (SPEC S4)', async () => {
+    const off = await mountPanel({ 'GET /api/features': features(true), 'GET /api/products/tee/studies': [] })
+    expect(clean(off.host.querySelector('[data-testid="study-owner"]'))).toBe('The study\'s default owner: the supervisor.')
+    unmount?.()
+    const on = await mountPanel({ 'GET /api/session': { ...SOLO, engineer_role: true }, 'GET /api/features': features(true), 'GET /api/products/tee/studies': [] }, 'es')
+    expect(clean(on.host.querySelector('[data-testid="study-owner"]'))).toBe('Responsable por omisión del estudio: el supervisor, o el ingeniero.')
   })
 
   it('discards an open study after one question, and offers no discard once it is approved', async () => {

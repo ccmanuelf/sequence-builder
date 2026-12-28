@@ -9,9 +9,11 @@ import { Input } from '@/components/ui/input'
 import { useBuiltinLists } from '@/composables/useBuiltinLists'
 import { api, ApiError, DEFAULT_SETTINGS, keyFrom, KINDS, PHASE_LIST_NAMES } from '@/lib/api'
 import { entryList, nameIn, phaseEntries } from '@/lib/lists'
+import { useCan } from '@/lib/session'
 import { isAmbiguous } from '@/lib/steps'
 import AiSettings from '@/screens/AiSettings.vue'
 import AnatomyPanel from '@/screens/AnatomyPanel.vue'
+import TeamPanel from '@/screens/TeamPanel.vue'
 import TeardownPanel from '@/screens/TeardownPanel.vue'
 
 // The product list, one tap from the front door: every saved product with its newest version, and a new product saved
@@ -20,11 +22,14 @@ import TeardownPanel from '@/screens/TeardownPanel.vue'
 // v1). The phase is picked from the built-in lists' newest versions (SPEC D5); the step is numbered 10, with id S10, as in the
 // format's own examples. A new product's version 1 may come from a table-mode teardown instead (TeardownPanel, SPEC S5),
 // its seams as its steps, or from the Anatomy reveal's parts map (AnatomyPanel, SPEC S6), its picks as its steps: the
-// product opens once either is saved. The install's settings (AiSettings) hold the AI draft's switch (SPEC D8).
+// product opens once either is saved. The install's settings (AiSettings) hold the AI draft's switch (SPEC D8), and
+// team mode and its accounts are the Admin's (TeamPanel). A Reader sees the list; a Creator also starts products.
 const emit = defineEmits<{ open: [key: string] }>()
 
 const { t, locale } = useI18n()
 const { lists, load: loadLists } = useBuiltinLists()
+const mayEdit = useCan('edit')
+const mayManage = useCan('manage_accounts')
 
 const products = ref<ProductRow[] | null>(null)
 const loadError = ref<string[]>([])
@@ -156,7 +161,7 @@ onMounted(() => {
       </div>
     </section>
 
-    <section aria-labelledby="new-heading" class="max-w-2xl">
+    <section v-if="mayEdit" aria-labelledby="new-heading" class="max-w-2xl">
       <h2 id="new-heading" class="mb-1 text-heading-3">{{ t('products.newHeading') }}</h2>
       <p class="mb-4 text-subtle-foreground">{{ t('products.newHelp') }}</p>
       <form class="grid gap-4 sm:grid-cols-2" @submit.prevent="create">
@@ -196,7 +201,7 @@ onMounted(() => {
       </form>
     </section>
 
-    <section aria-labelledby="new-teardown-heading" class="max-w-3xl">
+    <section v-if="mayEdit" aria-labelledby="new-teardown-heading" class="max-w-3xl">
       <h2 id="new-teardown-heading" class="mb-3 text-heading-3">{{ t('teardown.openNew') }}</h2>
       <button type="button" class="obtn" :aria-pressed="teardownOpen" data-testid="new-teardown-button" @click="teardownOpen = !teardownOpen">
         <IconScissors class="ic" aria-hidden="true" />{{ t('teardown.openNew') }}
@@ -204,7 +209,7 @@ onMounted(() => {
       <TeardownPanel v-if="teardownOpen" class="mt-4" @saved="(key) => { void load(); emit('open', key) }" />
     </section>
 
-    <section aria-labelledby="new-anatomy-heading" class="max-w-3xl">
+    <section v-if="mayEdit" aria-labelledby="new-anatomy-heading" class="max-w-3xl">
       <h2 id="new-anatomy-heading" class="mb-3 text-heading-3">{{ t('anatomy.openNew') }}</h2>
       <button type="button" class="obtn" :aria-pressed="anatomyOpen" data-testid="new-anatomy-button" @click="anatomyOpen = !anatomyOpen">
         <IconPhoto class="ic" aria-hidden="true" />{{ t('anatomy.openNew') }}
@@ -213,6 +218,7 @@ onMounted(() => {
     </section>
 
     <AiSettings />
+    <TeamPanel v-if="mayManage" />
   </div>
 </template>
 

@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import type { SequenceFile, Session, VersionMinutes, VersionRow } from '@/lib/api'
+import type { SequenceFile, VersionMinutes, VersionRow } from '@/lib/api'
 import { IconArrowLeft, IconCircleCheck, IconDownload, IconMath, IconPencil, IconPhoto, IconScissors, IconVideo } from '@tabler/icons-vue'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import StatusChip from '@/components/shared/StatusChip.vue'
-import { api, ApiError, mayRelease } from '@/lib/api'
+import { api, ApiError, can } from '@/lib/api'
+import { useSession } from '@/lib/session'
 import { calculatorText, roundedUpForOrder, showExact, showMinutes } from '@/lib/steps'
 import ExportLinks from '@/screens/ExportLinks.vue'
 import MathView from '@/screens/MathView.vue'
@@ -33,7 +34,10 @@ const minutesOf = ref<VersionMinutes | null>(null)
 const mathOpen = ref(false)
 const errors = ref<string[]>([])
 const editing = ref(false)
-const session = ref<Session | null>(null)
+// Who is using the app (App.vue reads it): a Reader opens and reviews; a Creator also edits and captures; a PowerUser
+// also releases (SPEC D2). The backend refuses what a session may not do, whatever the page shows.
+const session = useSession()
+const mayEdit = computed(() => can(session.value, 'edit'))
 const confirming = ref(false)
 const releasing = ref(false)
 const releasedNow = ref<number | null>(null)
@@ -57,8 +61,8 @@ const figures = computed(() => new Map((minutesOf.value?.steps ?? []).map(step =
 const bundleSteps = computed(() => (minutesOf.value?.steps ?? []).filter(step => step.time_basis === 'per_bundle'))
 const exact = (value: string) => showExact(value, locale.value)
 
-// Only a draft has the button, and only for a session that may release (mayRelease, where team mode's check goes).
-const canRelease = computed(() => shown.value?.sequence.status === 'draft' && mayRelease(session.value))
+// Only a draft has the button, and only for a session that may release.
+const canRelease = computed(() => shown.value?.sequence.status === 'draft' && can(session.value, 'release'))
 // A newer version already released stays on the front door, which offers each product's newest release.
 const newerRelease = computed(() => versions.value.find(row =>
   row.status === 'released' && row.version > (shown.value?.sequence.version ?? 0))?.version ?? null)
@@ -123,14 +127,6 @@ function startEditing() {
   editing.value = true
 }
 
-onMounted(async () => {
-  try {
-    session.value = await api.session()
-  }
-  catch {
-    // No session read, no release button; the rest of the screen works as before.
-  }
-})
 onMounted(() => load())
 </script>
 
@@ -175,7 +171,7 @@ onMounted(() => load())
           {{ t('allowances.shown', { pf: exact(minutesOf.personal_fatigue_percent), md: exact(minutesOf.machine_delay_percent) }) }}
         </p>
         <div class="mb-3 flex flex-wrap gap-2">
-          <button v-if="!editing" type="button" class="obtn" @click="startEditing">
+          <button v-if="!editing && mayEdit" type="button" class="obtn" @click="startEditing">
             <IconPencil class="ic" aria-hidden="true" />{{ t('editor.open') }}
           </button>
           <button v-if="!editing && minutesOf" type="button" class="obtn" :aria-pressed="mathOpen" data-testid="math-button" @click="mathOpen = !mathOpen">
@@ -185,13 +181,13 @@ onMounted(() => load())
             <IconDownload class="ic" aria-hidden="true" />{{ t('editor.download', { n: shown.sequence.version }) }}
           </a>
           <ExportLinks v-if="!editing" :product-key="productKey" :version="shown.sequence.version" />
-          <button v-if="!editing" type="button" class="obtn" :aria-pressed="studyOpen" data-testid="study-button" @click="studyOpen = !studyOpen">
+          <button v-if="!editing && mayEdit" type="button" class="obtn" :aria-pressed="studyOpen" data-testid="study-button" @click="studyOpen = !studyOpen">
             <IconVideo class="ic" aria-hidden="true" />{{ t('study.open') }}
           </button>
-          <button v-if="!editing" type="button" class="obtn" :aria-pressed="teardownOpen" data-testid="teardown-button" @click="teardownOpen = !teardownOpen">
+          <button v-if="!editing && mayEdit" type="button" class="obtn" :aria-pressed="teardownOpen" data-testid="teardown-button" @click="teardownOpen = !teardownOpen">
             <IconScissors class="ic" aria-hidden="true" />{{ t('teardown.open') }}
           </button>
-          <button v-if="!editing" type="button" class="obtn" :aria-pressed="anatomyOpen" data-testid="anatomy-button" @click="anatomyOpen = !anatomyOpen">
+          <button v-if="!editing && mayEdit" type="button" class="obtn" :aria-pressed="anatomyOpen" data-testid="anatomy-button" @click="anatomyOpen = !anatomyOpen">
             <IconPhoto class="ic" aria-hidden="true" />{{ t('anatomy.open') }}
           </button>
           <button v-if="!editing && canRelease && !confirming" type="button" class="obtn" data-testid="release-button" @click="confirming = true">
@@ -309,7 +305,7 @@ onMounted(() => load())
         </section>
         <MathView v-if="mathOpen && minutesOf" class="mt-6" :answer="minutesOf" :operations="shown.operations" />
         <StudyPanel
-          v-if="studyOpen"
+          v-if="studyOpen && mayEdit"
           class="mt-6"
           :product-key="productKey"
           :version="shown.sequence.version"
@@ -318,7 +314,7 @@ onMounted(() => load())
           @saved="studySaved"
         />
         <TeardownPanel
-          v-if="teardownOpen"
+          v-if="teardownOpen && mayEdit"
           class="mt-6"
           :product-key="productKey"
           :version="shown.sequence.version"
@@ -326,7 +322,7 @@ onMounted(() => load())
           @saved="(_key, version) => studySaved(version)"
         />
         <AnatomyPanel
-          v-if="anatomyOpen"
+          v-if="anatomyOpen && mayEdit"
           class="mt-6"
           :product-key="productKey"
           :version="shown.sequence.version"

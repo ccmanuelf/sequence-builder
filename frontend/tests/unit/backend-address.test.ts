@@ -10,7 +10,7 @@ const ports = readPorts()
 it('the dev proxy and the browser tests reach the backend on BACKEND_PORT, started the way the README starts it', () => {
   const { url, command, reuseExistingServer } = playwrightConfig.webServer as { url: string, command: string, reuseExistingServer: boolean }
   const addresses = {
-    proxy: new URL(viteConfig.server?.proxy?.['/api'] as string),
+    proxy: new URL((viteConfig.server?.proxy?.['/api'] as { target: string }).target),
     waitedOn: new URL(url),
     baseURL: new URL(playwrightConfig.use?.baseURL as string),
   }

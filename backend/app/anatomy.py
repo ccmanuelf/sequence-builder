@@ -30,7 +30,7 @@ the version. A later teardown of that version, or of one based on it, may name a
 that part's estimated steps with the teardown's derived steps (app/storage.py, save_teardown), and the map records
 the correction.
 
-The AI draft (SPEC D8, Where data goes) is in this module too: off by default, it runs only when the install's owner
+The AI draft (SPEC D8, Where data goes) is in this module too: off by default, it runs only when a PowerUser or an Admin
 switched it on, the page showed the notice and the user confirmed it, the install is not the demo, and the `claude`
 executable is found. Before each run the CLI's own login check must report a subscription login
 (subscription_refusal); then it runs the Claude Code CLI with no settings file and Read scoped to a temporary folder

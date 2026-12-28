@@ -6,6 +6,7 @@ import { useI18n } from 'vue-i18n'
 import AnswerCard from '@/components/calc/AnswerCard.vue'
 import Field from '@/components/shared/Field.vue'
 import { api, ApiError, SAMPLE_KEYS } from '@/lib/api'
+import { useCan } from '@/lib/session'
 import { showExact } from '@/lib/steps'
 import ExportLinks from '@/screens/ExportLinks.vue'
 import MathView from '@/screens/MathView.vue'
@@ -26,6 +27,8 @@ const minutesOf = ref<VersionMinutes | null>(null)
 const mathOpen = ref(false)
 const errors = ref<string[]>([])
 const loadingSamples = ref(false)
+// The samples are saved released, so loading them is a PowerUser's or an Admin's (backend/app/access.py).
+const mayLoadSamples = useCan('load_samples')
 
 const exact = (value: string) => showExact(value, locale.value)
 const row = computed(() => released.value?.find(item => item.key === picked.value) ?? null)
@@ -108,7 +111,7 @@ onMounted(loadReleased)
     <p v-if="errors.length" role="alert" class="text-destructive" data-testid="front-errors">{{ errors.join(' ') }}</p>
 
     <p v-if="released && released.length === 0" data-testid="none-released">{{ t('frontDoor.none') }}</p>
-    <div v-if="samplesMissing" class="flex flex-wrap items-center gap-3">
+    <div v-if="samplesMissing && mayLoadSamples" class="flex flex-wrap items-center gap-3">
       <button type="button" class="obtn" :disabled="loadingSamples" data-testid="load-samples" @click="loadSamples">
         <IconPackageImport class="ic" aria-hidden="true" />{{ t('frontDoor.loadSamples') }}
       </button>

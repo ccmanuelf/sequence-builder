@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input'
 import { useBuiltinLists } from '@/composables/useBuiltinLists'
 import { api, ApiError, ENTRY_LISTS, KINDS, STARTER } from '@/lib/api'
 import { addEntry, addStarter, editStarter, entryList, nameIn, phaseEntries, removeEntry, renameEntry, starterOrigin } from '@/lib/lists'
+import { useCan } from '@/lib/session'
 import { plainNumber, showExact } from '@/lib/steps'
 
 // The built-in lists and the starter step library (SPEC › Expectations, D4, D5): view any saved version of a list,
@@ -32,6 +33,9 @@ const saving = ref(false)
 
 const newest = computed(() => lists.value?.find(list => list.name === name.value) ?? null)
 const isNewest = computed(() => newest.value !== null && shownVersion.value === newest.value.version)
+// The lists are values others use: a PowerUser or an Admin edits them; everyone else reads them (backend/app/access.py).
+const mayChange = useCan('change_settings')
+const editable = computed(() => isNewest.value && mayChange.value)
 const shown = computed<ListVersion | null>(() => (isNewest.value ? newest.value : older.value))
 const rowCount = computed(() => {
   if (isNewest.value)
@@ -226,10 +230,10 @@ onMounted(() => {
               <th scope="col">{{ t('lists.machineFrom') }}</th>
               <th scope="col">{{ t('lists.kind') }}</th>
             </template>
-            <th v-if="isNewest" scope="col"><span class="sr-only">{{ t('lists.remove') }}</span></th>
+            <th v-if="editable" scope="col"><span class="sr-only">{{ t('lists.remove') }}</span></th>
           </tr>
         </thead>
-        <tbody v-if="isNewest && name === 'starter_steps'">
+        <tbody v-if="editable && name === 'starter_steps'">
           <tr v-for="item in steps" :key="item.key" :data-key="item.key">
             <td><input class="cell" :aria-label="`${t('lists.english')}: ${item.en}`" :value="item.en" @change="rename(item.key, 'en', textOf($event))"></td>
             <td><input class="cell" :aria-label="`${t('lists.spanish')}: ${item.es}`" :value="item.es" @change="rename(item.key, 'es', textOf($event))"></td>
@@ -246,7 +250,7 @@ onMounted(() => {
             </td>
           </tr>
         </tbody>
-        <tbody v-else-if="isNewest">
+        <tbody v-else-if="editable">
           <tr v-for="item in entries" :key="item.key" :data-key="item.key">
             <td><input class="cell" :aria-label="`${t('lists.english')}: ${item.en}`" :value="item.en" @change="rename(item.key, 'en', textOf($event))"></td>
             <td><input class="cell" :aria-label="`${t('lists.spanish')}: ${item.es}`" :value="item.es" @change="rename(item.key, 'es', textOf($event))"></td>
@@ -279,7 +283,7 @@ onMounted(() => {
     </div>
 
     <!-- Not a form: Enter in a box adds nothing, and the editor's own form stays the page's one form to submit. -->
-    <div v-if="isNewest" class="flex flex-col gap-3" role="group" :aria-label="t('lists.addHeading')" data-testid="list-add">
+    <div v-if="editable" class="flex flex-col gap-3" role="group" :aria-label="t('lists.addHeading')" data-testid="list-add">
       <p class="font-semibold">{{ t('lists.addHeading') }}</p>
       <div class="grid gap-3 sm:grid-cols-2">
         <Field v-slot="{ id }" :label="t('lists.english')">
@@ -319,7 +323,7 @@ onMounted(() => {
       </div>
     </div>
 
-    <div v-if="isNewest && newest" class="flex flex-wrap gap-2">
+    <div v-if="editable && newest" class="flex flex-wrap gap-2">
       <!-- Its name says which list it saves, so it is never taken for the step editor's own save; a long name wraps. -->
       <button type="button" class="obtn wraps" :disabled="saving" data-testid="list-save" @click="save">
         <IconDeviceFloppy class="ic" aria-hidden="true" />{{ t(`lists.save.${name}`, { n: newest.version + 1 }) }}

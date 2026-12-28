@@ -5,6 +5,7 @@ import { i18n } from '@/i18n'
 import { DEFAULT_SETTINGS } from '@/lib/api'
 import { detailsOf, formOf, seamsWithoutStill, withSeamMark } from '@/lib/teardown'
 import TeardownPanel from '@/screens/TeardownPanel.vue'
+import { SOLO } from './sessionFixture'
 
 // The table-mode teardown screen mounted with Vue, in jsdom (SPEC S5, AC6). Only fetch and the still taken from the video
 // are replaced: jsdom draws no video frames. The backend's own answers, each seam's GSD figures, handling and basic
@@ -79,7 +80,7 @@ afterEach(() => {
 })
 
 async function mountPanel(answers: Record<string, unknown>, props: Record<string, unknown> = { productKey: 'tee', version: 1, next: 2 }) {
-  const fetched = backend({ 'GET /api/session': { mode: 'solo', role: 'admin' }, ...answers })
+  const fetched = backend({ 'GET /api/session': SOLO, ...answers })
   vi.stubGlobal('fetch', fetched)
   const saved: [string, number][] = []
   const host = document.createElement('div')

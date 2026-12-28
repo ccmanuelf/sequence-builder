@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from app import main
+from app import access
 from app.storage import Storage
 from tests.test_front_door import call, content
 from tests.test_imports import EMBROIDERY, EMBROIDERY_MATERIALS, EMBROIDERY_WORK, do_import, new_product
@@ -86,7 +86,7 @@ def test_a_newer_release_takes_the_front_door_and_the_earlier_one_stays_released
 
 
 def test_a_save_that_sends_released_is_stored_as_a_draft(server: tuple[str, int]) -> None:
-    # Released only through the release route (app/main.py, may_release): a new product and a change both come back
+    # Released only through the release route (app/access.py): a new product and a change both come back
     # drafts, and the front door does not offer them.
     status, saved = call(server, "POST", "/api/products/rel-sent/versions",
                          {"based_on_version": None, "content": content("rel-sent", "released", STEPS)})
@@ -121,20 +121,10 @@ def test_releasing_an_unknown_version_is_404(server: tuple[str, int], path: str)
     assert "has no version" in answer["detail"]
 
 
-def test_a_session_that_may_not_release_is_refused_and_nothing_changes(server: tuple[str, int],
-                                                                        monkeypatch: pytest.MonkeyPatch) -> None:
-    draft(server, "rel-creator")
-    before = raw(server, "rel-creator", 1)
-    monkeypatch.setattr(main, "current_session", lambda: {"mode": "team", "role": "creator"})
-    status, answer = call(server, "POST", "/api/products/rel-creator/versions/1/release")
-    assert status == 403
-    assert answer["detail"] == "only a PowerUser or an Admin releases a version"
-    assert raw(server, "rel-creator", 1) == before
-
-
+# A Creator's refused release, over HTTP in team mode, is in tests/test_team.py (the role matrix).
 @pytest.mark.parametrize("role, may", [("reader", False), ("creator", False), ("poweruser", True), ("admin", True)])
 def test_only_a_poweruser_or_an_admin_may_release(role: str, may: bool) -> None:
-    assert main.may_release({"mode": "team", "role": role}) is may
+    assert access.may({"mode": "team", "role": role})["release"] is may
 
 
 def test_the_trigger_refuses_every_change_but_a_release(server: tuple[str, int], site: Path) -> None:
