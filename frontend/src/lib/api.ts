@@ -2,6 +2,8 @@
 // function here (no orphans). A refusal comes back as ApiError with the backend's own messages, so the page can show
 // the step a check named.
 
+import { noteDemoCopy } from '@/lib/demo'
+
 // Who is using the app (GET /api/session): in solo mode its one user, Admin, with no sign-in; in team mode the signed-in
 // account, or no one yet. `may` says what each of the page's controls may do, from the backend's one permission table
 // (backend/app/access.py); the page hides a control its session may not use, and the backend refuses the call anyway.
@@ -15,6 +17,8 @@ export interface Session {
   name: string | null
   // The engineer position, off by default: switched on, the app names the engineer beside a step's default owner.
   engineer_role: boolean
+  // The public demo (SPEC D1): nothing is kept, and each visitor works in a private copy (backend/app/demo.py).
+  demo: boolean
   may: Record<MayAction, boolean>
 }
 
@@ -526,6 +530,7 @@ export const SIGNED_OUT = 'sequence-builder:signed-out'
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, init)
+  noteDemoCopy(response)
   const body = await response.json().catch(() => null)
   if (!response.ok) {
     if (response.status === 401 && path !== '/api/session')
@@ -569,6 +574,7 @@ export const api = {
   // The library file's bytes, sent as they are: the backend reads and checks the file itself.
   loadLibrary: async (file: Blob) => {
     const response = await fetch('/api/libraries', { method: 'POST', headers: { 'content-type': 'application/json' }, body: file })
+    noteDemoCopy(response)
     const body = await response.json().catch(() => null)
     if (!response.ok)
       throw new ApiError(response.status, messagesOf(body, response.status))

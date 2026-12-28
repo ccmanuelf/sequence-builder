@@ -3,8 +3,10 @@
 import json
 import os
 import uuid
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 from decimal import Decimal
 
@@ -15,7 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 from starlette.routing import Mount
 
-from app import access, anatomy, builtin_lists, codes, exports, handoff, studies, teardowns
+from app import access, anatomy, builtin_lists, codes, demo as demo_copies, exports, handoff, studies, teardowns
 from app.accounts import COOKIE, Accounts, Refused
 from app.allowances import exact, minutes
 from app.gate import Gate
@@ -44,8 +46,15 @@ VIDEO_TYPES = {"video/mp4": ".mp4", "video/quicktime": ".mov", "video/webm": ".w
 MAX_VIDEO_BYTES = 1024 ** 3
 # One still per mark, taken in the browser from the video there, as a small JPEG: each cycle's still is its start mark's.
 MAX_STILL_BYTES = 512 * 1024
-# Demo mode (SPEC D1): set SEQUENCE_BUILDER_DEMO=1 for the public demo. It turns video upload and the AI draft off.
+# Demo mode (SPEC D1): set SEQUENCE_BUILDER_DEMO=1 for the public demo. Nothing is kept: no shared database is opened,
+# and each visitor works in a private, temporary copy (app/demo.py). It turns video upload, the AI draft, team mode and
+# accounts off, and answers a public name from any client (app/gate.py).
 DEMO_ENV = "SEQUENCE_BUILDER_DEMO"
+# What the demo refuses besides video upload and the AI draft: signing in and out and every account route, since it
+# stays in solo mode and keeps no accounts.
+DEMO_SOLO_ONLY = {("POST", "/api/session"), ("DELETE", "/api/session"), ("PUT", "/api/team"), ("GET", "/api/accounts"), ("POST", "/api/accounts"),
+                  ("PUT", "/api/accounts/{account_id}"), ("PUT", "/api/accounts/{account_id}/password")}
+DEMO_STAYS_SOLO = "the public demo stays in solo mode"
 
 
 def _sniffed(head: bytes, kind: str) -> bool:
@@ -73,20 +82,41 @@ def as_draft(content: dict[str, Any]) -> dict[str, Any]:
 def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None, demo: bool | None = None,
                max_video_bytes: int = MAX_VIDEO_BYTES, max_picture_bytes: int = anatomy.MAX_PICTURE_BYTES,
                ai_timeout: float = anatomy.AI_TIMEOUT_SECONDS, session_seconds: float | None = None,
-               first_wait_seconds: float | None = None) -> FastAPI:
-    storage = Storage(db_path or Path(os.environ.get("SEQUENCE_BUILDER_DB") or DEFAULT_DB))
-    # A video upload cut short by a crash or a stop leaves its partial file; none can be in progress yet, so it goes.
-    storage.sweep_partial_videos()
-    accounts = Accounts(storage.path, **{name: value for name, value in (("session_seconds", session_seconds),
-                                                                         ("first_wait_seconds", first_wait_seconds))
-                                         if value is not None})
+               first_wait_seconds: float | None = None, demo_idle_seconds: float = demo_copies.IDLE_SECONDS,
+               demo_cap: int = demo_copies.MAX_VISITORS, demo_root: Path | None = None,
+               demo_read_only_idle_seconds: float = demo_copies.READ_ONLY_IDLE_SECONDS,
+               demo_max_bytes: int = demo_copies.MAX_COPY_BYTES) -> FastAPI:
     if demo is None:
         demo = os.environ.get(DEMO_ENV) == "1"
+    visitors: demo_copies.Visitors | None = None
+    if demo:
+        # Nothing kept (SPEC D1): no shared database; each API call works in its visitor's own copy (app/demo.py).
+        visitors = demo_copies.Visitors.under(demo_root, idle_seconds=demo_idle_seconds, cap=demo_cap,
+                                              read_only_idle_seconds=demo_read_only_idle_seconds,
+                                              max_bytes=demo_max_bytes)
+        storage = cast(Storage, demo_copies.Current("storage"))
+        accounts = cast(Accounts, demo_copies.Current("accounts"))
+    else:
+        storage = Storage(db_path or Path(os.environ.get("SEQUENCE_BUILDER_DB") or DEFAULT_DB))
+        # A video upload cut short by a crash or a stop leaves its partial file; none can be in progress yet, so it goes.
+        storage.sweep_partial_videos()
+        accounts = Accounts(storage.path, **{name: value for name, value in (("session_seconds", session_seconds),
+                                                                             ("first_wait_seconds", first_wait_seconds))
+                                             if value is not None})
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        # The demo's copies go when the server stops.
+        try:
+            yield
+        finally:
+            if visitors is not None:
+                visitors.close()
 
     def current_session(request: Request) -> dict[str, Any] | None:
         """Who is using the app: in solo mode its one user, Admin; in team mode the account the session cookie names
-        while its session lasts, or None before anyone signs in."""
-        if not accounts.team_mode():
+        while its session lasts, or None before anyone signs in. The demo is always solo."""
+        if demo or not accounts.team_mode():
             return {"mode": "solo", "role": "admin", "name": None}
         return accounts.current(request.cookies.get(COOKIE))
 
@@ -94,6 +124,8 @@ def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None,
         """Every route's check, before it runs: the permission table's entry for its method and path (app/access.py)."""
         session = current_session(request)
         request.state.session = session
+        if demo and (request.method, request.scope["route"].path) in DEMO_SOLO_ONLY:
+            raise HTTPException(status_code=403, detail=DEMO_STAYS_SOLO)
         why = access.refusal(session, request.method, request.scope["route"].path)
         if why is not None:
             raise HTTPException(status_code=why[0], detail=why[1])
@@ -101,13 +133,21 @@ def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None,
     # No /docs, /redoc or /openapi.json: nothing in the page calls them (no orphans).
     # Telemetry off, every part of it, whatever the environment says (FASTAPI_OTEL_AUTO_CONFIGURE included): nothing the
     # app sees may leave the machine (SPEC › Where data goes).
-    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, dependencies=[Depends(guard)],
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, dependencies=[Depends(guard)], lifespan=lifespan,
                   telemetry={"tracing": False, "metrics": False, "logs": False, "operation_spans": False,
                              "auto_configure": False})
     # Before any route or file: in solo mode only this machine, by localhost on the app's own port; in both modes no
     # change sent from another site or origin (app/gate.py).
-    app.add_middleware(Gate, team_mode=accounts.team_mode)
+    # Added first, so it runs inside the gate: a request the gate refuses makes no visitor copy.
+    if visitors is not None:
+        app.add_middleware(demo_copies.DemoCopies, visitors=visitors)
+    app.add_middleware(Gate, team_mode=(lambda: False) if demo else accounts.team_mode, demo=demo)
     video_upload = not demo
+
+    @app.exception_handler(demo_copies.CopyFull)
+    async def copy_full(_request: Request, exc: demo_copies.CopyFull) -> JSONResponse:
+        # A change that would take a demo visitor's copy past its limit (app/demo.py).
+        return demo_copies.copy_full_answer(exc.limit)
 
     @app.exception_handler(SequenceFileError)
     def refused(_request: Any, exc: SequenceFileError) -> JSONResponse:
@@ -157,7 +197,7 @@ def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None,
         return {"mode": "team" if session is None else session["mode"], "signed_in": session is not None,
                 "role": None if session is None else session["role"],
                 "name": None if session is None else session["name"],
-                "engineer_role": accounts.engineer_role(), "may": access.may(session)}
+                "engineer_role": accounts.engineer_role(), "demo": demo, "may": access.may(session)}
 
     async def json_object(request: Request) -> dict[str, Any]:
         """An account route's body, read here rather than by the framework, whose refusal would echo what was sent,
@@ -223,7 +263,7 @@ def create_app(frontend_dist: Path = FRONTEND_DIST, db_path: Path | None = None,
             accounts.turn_off()
             return signed_out(session_answer({"mode": "solo", "role": "admin", "name": None}))
         if demo:
-            raise Refused(403, "the public demo stays in solo mode")
+            raise Refused(403, DEMO_STAYS_SOLO)
         token = await run_in_threadpool(accounts.turn_on, body.get("name"), body.get("password"))
         return signed_in(request, token, session_answer(accounts.current(token)))
 

@@ -326,8 +326,8 @@
         "title": "Productos y versiones numeradas",
         "p1": "Cada producto se guarda como versiones numeradas. Un producto nuevo empieza como versión 1, en borrador, con un paso en una fase. Abra un producto para ver sus versiones, de la más reciente a la más antigua, y elija una para leerla.",
         "p2": "Una versión guardada nunca se edita. Un cambio a la versión mostrada se guarda con el número siguiente a la más reciente, y registra la versión de la que vino y su nota sobre qué cambió. Cada versión anterior se queda exactamente como estaba. El único cambio de un borrador es su liberación, con su botón y una confirmación: sus pasos se quedan como están, y la pantalla de inicio lo ofrece desde entonces.",
-        "p3": "Los datos se guardan en un solo archivo de base de datos, solo en esta computadora; el README dice cuál es. Las funciones construidas hasta ahora no envían nada fuera de esta computadora.",
-        "p4": "Modo individual: la aplicación corre en su propia computadora, sin inicio de sesión, y su único usuario es Admin."
+        "p3": "Los datos se guardan en un solo archivo de base de datos, solo en esta computadora; el README dice cuál es, y nada se envía fuera de ella. La demostración pública, en un servidor, es la excepción.",
+        "p4": "Modo individual: sin inicio de sesión, y el único usuario es Admin, en su computadora o en el servidor de la demostración pública."
       },
       "editor": {
         "title": "El editor de pasos",
@@ -450,8 +450,14 @@
       },
       "team": {
         "title": "Modo de equipo y roles",
-        "p1": "En modo individual, el predeterminado, la aplicación corre en su máquina sin inicio de sesión, usted es Admin y solo responde a esa máquina. En modo de equipo cuatro roles deciden qué ve y cambia cada cuenta: un Lector abre y revisa; un Creador además crea y edita borradores, estudios, despieces, mapas de partes e importaciones; un PowerUser además libera versiones y cambia lo que otros usan; un Admin además administra cuentas.",
+        "p1": "En modo individual, el predeterminado, no hay inicio de sesión, usted es Admin y la aplicación solo responde a su máquina, o a cualquiera en la demostración pública. En modo de equipo cuatro roles deciden qué ve y cambia cada cuenta: un Lector abre y revisa; un Creador además crea y edita borradores, estudios, despieces, mapas de partes e importaciones; un PowerUser además libera versiones y cambia lo que otros usan; un Admin además administra cuentas.",
         "p2": "Un Admin activa el modo de equipo en \"Modo de equipo y cuentas\", nombrando primero su cuenta y una contraseña de al menos 15 caracteres, para no quedarse fuera. Después todos inician sesión; la página oculta lo que un rol no puede usar, y el backend lo rechaza igual. Las cuentas se desactivan, nunca se borran. El puesto de ingeniero, desactivado por omisión, no cambia permisos. Compartida en red, necesita https delante (vea el README). La demostración pública se queda en modo individual."
+      },
+      "demo": {
+        "title": "La demostración pública",
+        "p1": "La demostración pública corre en un servidor para cualquiera, en modo individual, sin cuentas ni inicio de sesión. Cada visitante trabaja en una copia privada que empieza con las dos secuencias de muestra, liberadas; otros visitantes no la ven, y no se guarda nada. Lo que cargue o escriba se envía al servidor de esta demostración.",
+        "p2": "Ahí están desactivados la carga de videos, y con ella los estudios Self-doc y los despieces, el borrador con IA y el modo de equipo. El Revelado de anatomía manual y las exportaciones funcionan; sus imágenes se quedan en su copia.",
+        "p3": "Una copia que usted cambió se descarta tras 30 minutos sin uso, y cuando la demostración se reinicia; la página lo dice. Una copia que solo leyó se va tras 2 minutos sin uso, o primero cuando hay 200 copias abiertas, sin perder nada. Cuando las 200 tienen cambios, a un visitante nuevo se le pide intentarlo de nuevo en unos minutos. Una copia guarda como máximo 50 MB. Corra la aplicación en su propia máquina para conservar sus productos."
       }
     }
   },
@@ -845,5 +851,12 @@
     "switchEngineerOn": "Activar el puesto de ingeniero",
     "switchEngineerOff": "Desactivar el puesto de ingeniero",
     "demo": "La demostración pública se queda en modo individual."
+  },
+  "demo": {
+    "line": "Demostración pública: no se guarda nada. Calcule y exporte cuantas veces quiera.",
+    "sent": "Lo que cargue o escriba se envía al servidor de esta demostración; otros visitantes no lo ven.",
+    "full": "La demostración pública está llena en este momento; inténtelo de nuevo en unos minutos.",
+    "copyFull": "Su copia de la demostración está llena: una copia guarda como máximo 50 MB y no acepta más cambios. Corra la aplicación en su propia máquina para más.",
+    "restarted": "Su copia anterior de la demostración se descartó, así que esta es una nueva con las dos secuencias de muestra. Una copia que usted cambió se descarta tras 30 minutos sin uso, y cuando la demostración se reinicia. Recargue la página para verla."
   }
 }

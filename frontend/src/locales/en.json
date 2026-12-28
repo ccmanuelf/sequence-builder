@@ -326,8 +326,8 @@
         "title": "Products and numbered versions",
         "p1": "Each product is kept as numbered versions. A new product starts as version 1, a draft, with one step in one phase. Open a product to see its versions, newest first, and pick one to read it.",
         "p2": "A saved version is never edited. A change to the version shown is saved as the next number after the newest, and it records the version it came from and your note on what changed. Every earlier version stays exactly as it was. A draft's one change is its release, by its button and a confirmation: its steps stay as they are, and the front door then offers it.",
-        "p3": "The data is kept in one database file on this computer only; the README names the file. The features built so far send nothing off this computer.",
-        "p4": "Solo mode: the app runs on your own computer with no sign-in, and its one user is Admin."
+        "p3": "The data is kept in one database file on this computer only; the README names the file, and nothing is sent off it. The public demo, on a server, is the exception.",
+        "p4": "Solo mode: no sign-in, and the one user is Admin, on your computer or the public demo's server."
       },
       "editor": {
         "title": "The step editor",
@@ -450,8 +450,14 @@
       },
       "team": {
         "title": "Team mode and roles",
-        "p1": "In solo mode, the default, the app runs on your own machine with no sign-in, you are Admin, and it answers that machine only. In team mode four roles decide what each account sees and changes: a Reader opens and reviews; a Creator also makes and edits drafts, studies, teardowns, parts maps and imports; a PowerUser also releases versions and changes what others use; an Admin also manages accounts.",
+        "p1": "In solo mode, the default, there is no sign-in, you are Admin, and the app answers only your machine, or anyone in the public demo. In team mode four roles decide what each account sees and changes: a Reader opens and reviews; a Creator also makes and edits drafts, studies, teardowns, parts maps and imports; a PowerUser also releases versions and changes what others use; an Admin also manages accounts.",
         "p2": "An Admin turns team mode on under \"Team mode and accounts\", naming their own account and a password of at least 15 characters first, so they are not locked out. Then everyone signs in; the page hides what a role may not use, and the backend refuses it anyway. Accounts are disabled, never deleted. The engineer position is off by default and changes no permission. Shared over the network, the app needs https in front: the README says how. The public demo stays in solo mode."
+      },
+      "demo": {
+        "title": "The public demo",
+        "p1": "The public demo runs on a server for anyone, in solo mode, with no accounts or sign-in. Each visitor works on a private copy that starts with the two sample sequences, released; other visitors don't see it, and nothing is kept. What you load or type goes to this demo's server.",
+        "p2": "Video upload, and with it Self-doc studies and teardowns, the AI draft and team mode are off there. The manual Anatomy reveal and exports work; its pictures stay in your copy.",
+        "p3": "A copy you changed is discarded after 30 minutes without use, and when the demo restarts; the page says so. A copy you only read goes after 2 minutes without use, or first when 200 copies are open, losing nothing. When all 200 hold changes, a new visitor is asked to try again in a few minutes. A copy holds at most 50 MB. Run the app on your own machine to keep your products."
       }
     }
   },
@@ -845,5 +851,12 @@
     "switchEngineerOn": "Switch the engineer position on",
     "switchEngineerOff": "Switch the engineer position off",
     "demo": "The public demo stays in solo mode."
+  },
+  "demo": {
+    "line": "Public demo: nothing is kept. Run and export as many times as you like.",
+    "sent": "What you load or type goes to this demo's server; other visitors don't see it.",
+    "full": "The public demo is full right now; try again in a few minutes.",
+    "copyFull": "Your copy of the demo is full: a copy holds at most 50 MB, and takes no more changes. Run the app on your own machine for more.",
+    "restarted": "Your earlier copy of the demo was discarded, so this is a fresh one with the two sample sequences. A copy you changed is discarded after 30 minutes without use, and when the demo restarts. Reload the page to see it."
   }
 }

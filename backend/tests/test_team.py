@@ -254,7 +254,7 @@ def test_each_session_says_what_its_role_may_do(team: tuple[tuple[str, int], dic
         "admin": list(access.ACTIONS),
     }
     assert send(server, "GET", "/api/session").json == {"mode": "team", "signed_in": False, "role": None,
-                                                        "name": None, "engineer_role": False,
+                                                        "name": None, "engineer_role": False, "demo": False,
                                                         "may": {action: False for action in access.ACTIONS}}
 
 
