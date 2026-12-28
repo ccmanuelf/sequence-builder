@@ -810,6 +810,7 @@
     "ownPassword": "Your password",
     "repeat": "Repeat the password",
     "mismatch": "The two passwords differ.",
+    "setUp": "Set up team mode",
     "turnOn": "Turn team mode on",
     "confirmOn": "Turn team mode on? From then on everyone signs in, and you sign in as {name}, an Admin.",
     "yesOn": "Yes, turn it on",

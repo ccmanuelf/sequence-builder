@@ -98,6 +98,7 @@ test('in English: the Admin turns team mode on and creates a Reader and a Creato
   await page.getByTestId('to-products').click()
 
   const team = page.getByTestId('team-panel')
+  await team.getByRole('button', { name: 'Set up team mode', exact: true }).click()
   await team.getByLabel('Your account name', { exact: true }).fill(ADMIN.name)
   await team.getByLabel('Your password', { exact: true }).fill(ADMIN.password)
   await team.getByLabel('Repeat the password', { exact: true }).fill(ADMIN.password)

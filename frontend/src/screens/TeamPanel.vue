@@ -45,6 +45,8 @@ const ownName = ref('')
 const ownPassword = ref('')
 const repeat = ref('')
 const askingOn = ref(false)
+// The form opens only when the Admin chooses to set team mode up, so solo mode shows no password boxes.
+const settingUp = ref(false)
 const mismatch = computed(() => repeat.value !== '' && repeat.value !== ownPassword.value)
 const readyOn = computed(() => ownName.value.trim() !== '' && ownPassword.value !== '' && repeat.value === ownPassword.value)
 const turnOn = () => run(async () => {
@@ -52,6 +54,7 @@ const turnOn = () => run(async () => {
   ownPassword.value = ''
   repeat.value = ''
   askingOn.value = false
+  settingUp.value = false
   await loadAccounts()
 })
 
@@ -115,7 +118,12 @@ onMounted(() => run(async () => {
     <p v-if="demo && !team" data-testid="team-demo">{{ t('team.demo') }}</p>
     <template v-else-if="!team">
       <p>{{ t('team.soloLead') }}</p>
-      <form class="grid gap-4 sm:grid-cols-2" @submit.prevent="askingOn = readyOn">
+      <div v-if="!settingUp">
+        <button type="button" class="obtn" data-testid="team-setup" @click="settingUp = true">
+          <IconUsers class="ic" aria-hidden="true" />{{ t('team.setUp') }}
+        </button>
+      </div>
+      <form v-else class="grid gap-4 sm:grid-cols-2" @submit.prevent="askingOn = readyOn">
         <Field v-slot="{ id }" :label="t('team.ownName')" class="sm:col-span-2">
           <Input :id="id" v-model="ownName" autocomplete="username" autocapitalize="none" spellcheck="false" />
         </Field>

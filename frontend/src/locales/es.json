@@ -810,6 +810,7 @@
     "ownPassword": "Su contraseña",
     "repeat": "Repita la contraseña",
     "mismatch": "Las dos contraseñas no coinciden.",
+    "setUp": "Configurar el modo de equipo",
     "turnOn": "Activar el modo de equipo",
     "confirmOn": "¿Activar el modo de equipo? Desde entonces todos inician sesión, y usted inicia sesión como {name}, Admin.",
     "yesOn": "Sí, activarlo",

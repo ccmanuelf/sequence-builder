@@ -230,6 +230,9 @@ describe('the Admin\'s team screen', () => {
     setSession(SOLO)
     const fetched = backend({ 'PUT /api/team': sessionAs('admin', 'team', 'boss'), 'GET /api/accounts': accounts.slice(0, 1) })
     const host = await mount(TeamPanel, fetched)
+    expect(host.querySelector('input[type="password"]')).toBeNull()
+    host.querySelector<HTMLButtonElement>('[data-testid="team-setup"]')!.click()
+    await settle()
     const on = host.querySelector<HTMLButtonElement>('[data-testid="team-on"]')!
     expect(on.disabled).toBe(true)
     type(host, 'Your account name', 'boss')
@@ -298,7 +301,7 @@ describe('the Admin\'s team screen', () => {
     host.querySelector<HTMLButtonElement>('[data-testid="team-off-yes"]')!.click()
     await settle()
     expect(sent(fetched, 'PUT /api/team')).toEqual([{ on: false }])
-    expect(host.querySelector('[data-testid="team-on"]')).not.toBeNull()
+    expect(host.querySelector('[data-testid="team-setup"]')).not.toBeNull()
   })
 
   it('offers no way to turn team mode on in the public demo, which stays in solo mode', async () => {
@@ -306,6 +309,7 @@ describe('the Admin\'s team screen', () => {
     const host = await mount(TeamPanel, backend({ 'GET /api/features': { ...features, ai_draft: { ...features.ai_draft, demo: true } } }))
     expect(clean(host.querySelector('[data-testid="team-demo"]'))).toBe('The public demo stays in solo mode.')
     expect(host.querySelector('[data-testid="team-on"]')).toBeNull()
+    expect(host.querySelector('[data-testid="team-setup"]')).toBeNull()
   })
 
   it('switches the engineer position on, which the session then says', async () => {
