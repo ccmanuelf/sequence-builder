@@ -50,6 +50,10 @@ def test_the_app_has_exactly_these_routes(site: Path, tmp_path: Path) -> None:
     app = create_app(site, db_path=tmp_path / "routes.db")
     routes = sorted((route.path, sorted(route.methods)) for route in app.routes if isinstance(route, APIRoute))
     assert routes == [
+        ("/api/accounts", ["GET"]),
+        ("/api/accounts", ["POST"]),
+        ("/api/accounts/{account_id}", ["PUT"]),
+        ("/api/accounts/{account_id}/password", ["PUT"]),
         ("/api/anatomies", ["GET"]),
         ("/api/anatomies/{anatomy_id}", ["DELETE"]),
         ("/api/anatomies/{anatomy_id}", ["GET"]),
@@ -86,10 +90,13 @@ def test_the_app_has_exactly_these_routes(site: Path, tmp_path: Path) -> None:
         ("/api/products/{key}/versions/{version}/release", ["POST"]),
         ("/api/released", ["GET"]),
         ("/api/samples", ["POST"]),
+        ("/api/session", ["DELETE"]),
         ("/api/session", ["GET"]),
+        ("/api/session", ["POST"]),
         ("/api/settings", ["GET"]),
         ("/api/settings/ai-draft", ["PUT"]),
         ("/api/settings/ai-notice", ["POST"]),
+        ("/api/settings/engineer-role", ["PUT"]),
         ("/api/starter-steps/basic", ["POST"]),
         ("/api/studies/{study_id}", ["DELETE"]),
         ("/api/studies/{study_id}", ["GET"]),
@@ -99,6 +106,7 @@ def test_the_app_has_exactly_these_routes(site: Path, tmp_path: Path) -> None:
         ("/api/studies/{study_id}/stills/{cycle}", ["PUT"]),
         ("/api/studies/{study_id}/video", ["GET"]),
         ("/api/studies/{study_id}/video", ["PUT"]),
+        ("/api/team", ["PUT"]),
         ("/api/teardowns", ["GET"]),
         ("/api/teardowns/{teardown_id}", ["DELETE"]),
         ("/api/teardowns/{teardown_id}", ["GET"]),

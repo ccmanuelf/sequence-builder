@@ -2,6 +2,7 @@ import { fileURLToPath, URL } from 'node:url'
 import tailwindcss from '@tailwindcss/vite'
 import vue from '@vitejs/plugin-vue'
 import { defineConfig } from 'vitest/config'
+import { apiProxy } from './dev-proxy.js'
 import { readPorts } from './ports.js'
 
 const src = (path: string) => fileURLToPath(new URL(`./src/${path}`, import.meta.url))
@@ -17,10 +18,11 @@ export default defineConfig({
   },
   server: {
     // npm run dev serves the page on FRONTEND_PORT, and stops if that port is taken instead of moving to another one.
-    // The API stays in the backend, which has to be running on BACKEND_PORT. Both come from ports.js.
+    // The API stays in the backend, which has to be running on BACKEND_PORT. Both come from ports.js. The proxy sends
+    // the backend's own host and, for the dev page's own changes, its own origin (dev-proxy.js).
     port: ports.frontend,
     strictPort: true,
-    proxy: { '/api': `http://127.0.0.1:${ports.backend}` },
+    proxy: { '/api': apiProxy(ports) },
   },
   resolve: {
     alias: {

@@ -85,7 +85,7 @@ def versions(server: tuple[str, int]) -> list[str]:
     status, _, _ = send(server, "POST", "/api/products/mixed-systems/versions",
                         {"based_on_version": None, "content": mixed("mixed-systems")})
     assert status == 201
-    # Released through the release route, the one way a saved version is released (app/main.py, may_release).
+    # Released through the release route, the one way a saved version is released (app/access.py).
     assert send(server, "POST", "/api/products/mixed-systems/versions/1/release")[0] == 200
     return [*SAMPLES, "mixed-systems"]
 

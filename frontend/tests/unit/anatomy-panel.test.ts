@@ -6,6 +6,7 @@ import { boxFromDrag, formOf, partsOf, percentOf, PICTURE_QUALITY, PICTURE_SIDE,
 import { DEFAULT_SETTINGS } from '@/lib/api'
 import AiSettings from '@/screens/AiSettings.vue'
 import AnatomyPanel from '@/screens/AnatomyPanel.vue'
+import { SOLO } from './sessionFixture'
 
 // The Anatomy reveal screen and the install's AI setting, mounted with Vue, in jsdom (SPEC S6, D8). Only fetch is
 // replaced. The backend's own answers, each pick's basic minutes and the part's, the save, the AI draft's conditions
@@ -74,7 +75,7 @@ afterEach(() => {
 })
 
 async function mountWith(component: typeof AnatomyPanel | typeof AiSettings, answers: Record<string, unknown>, props: Record<string, unknown> = {}) {
-  const fetched = backend({ 'GET /api/session': { mode: 'solo', role: 'admin' }, ...answers })
+  const fetched = backend({ 'GET /api/session': SOLO, ...answers })
   vi.stubGlobal('fetch', fetched)
   const saved: [string, number][] = []
   const host = document.createElement('div')

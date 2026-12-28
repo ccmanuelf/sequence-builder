@@ -1,9 +1,11 @@
 import type { StarterVersion } from '@/lib/api'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
 import { i18n } from '@/i18n'
 import ListsPanel from '@/screens/ListsPanel.vue'
 import { LISTS, withLists } from './listsFixture'
+import { setSession } from '@/lib/session'
+import { SOLO } from './sessionFixture'
 
 // The lists panel mounted with Vue, in jsdom: only fetch is replaced, answered from tests/unit/listsFixture.ts (made
 // up). The backend's own checks of a list's next version are in backend/tests/test_lists.py.
@@ -13,6 +15,8 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 30))
 type Backend = (path: string, init?: RequestInit) => Promise<Response>
 
 let unmount: (() => void) | undefined
+// The one user of solo mode, Admin, as the app reads it before any screen shows (App.vue).
+beforeEach(() => setSession(SOLO))
 afterEach(() => {
   unmount?.()
   unmount = undefined

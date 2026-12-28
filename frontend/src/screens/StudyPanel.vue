@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import type { Features, Operation, SelfDocStudy as Study, Session } from '@/lib/api'
+import type { Features, Operation, SelfDocStudy as Study } from '@/lib/api'
 import type { Rating } from '@/lib/study'
 import { IconCircleCheck } from '@tabler/icons-vue'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import DiscardConfirm from '@/components/capture/DiscardConfirm.vue'
 import VideoCapture from '@/components/capture/VideoCapture.vue'
-import { api, ApiError, mayApproveStudy } from '@/lib/api'
+import { api, ApiError, can } from '@/lib/api'
+import { loadSession, useSession } from '@/lib/session'
 import { showExact } from '@/lib/steps'
 import { captureStill } from '@/lib/still'
 import { missingStills, RATINGS, sizeText, withCycleRating, withMark } from '@/lib/study'
@@ -24,7 +25,7 @@ const emit = defineEmits<{ saved: [version: number] }>()
 const { t, locale } = useI18n()
 
 const features = ref<Features | null>(null)
-const session = ref<Session | null>(null)
+const session = useSession()
 const studies = ref<Study[]>([])
 const current = ref<Study | null>(null)
 const errors = ref<string[]>([])
@@ -126,13 +127,13 @@ const approve = () => run(async () => {
 })
 
 const noStill = computed(() => current.value ? missingStills(current.value.cycles, current.value.stills) : [])
-const canApprove = computed(() => open.value && current.value!.complete && mayApproveStudy(session.value)
+const canApprove = computed(() => open.value && current.value!.complete && can(session.value, 'approve_study')
   && !noStill.value.length)
 // Why the approve button is not offered on a fully marked open study, said on the page (the backend refuses both).
 const approveWhy = computed(() => {
   if (!open.value || !current.value!.complete || canApprove.value)
     return null
-  if (!mayApproveStudy(session.value))
+  if (!can(session.value, 'approve_study'))
     return t('study.approveOwner')
   return t('study.approveStills', { cycles: noStill.value.join(', ') })
 })
@@ -156,7 +157,7 @@ onMounted(() => run(async () => {
   studies.value = listed
   picked.value = studiable.value[0]?.op_id ?? ''
   try {
-    session.value = await api.session()
+    await loadSession()
   }
   catch {
     // No session read, no approve button; marking works as before.
@@ -168,6 +169,8 @@ onMounted(() => run(async () => {
   <section aria-labelledby="study-heading" class="study flex flex-col gap-4" data-testid="study-panel">
     <h4 id="study-heading" class="text-heading-compact">{{ t('study.heading') }}</h4>
     <p class="note">{{ t('study.lead') }}</p>
+    <!-- SPEC S4: the supervisor is the default owner, and an engineer where the install switched that position on. -->
+    <p data-testid="study-owner">{{ t(session?.engineer_role ? 'study.ownerEngineer' : 'study.owner') }}</p>
     <p v-if="errors.length" role="alert" class="text-destructive" data-testid="study-errors">{{ errors.join(' ') }}</p>
 
     <template v-if="features">

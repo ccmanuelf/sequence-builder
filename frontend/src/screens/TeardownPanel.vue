@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import type { Features, HandlingPick, Session, Teardown, TeardownSeam } from '@/lib/api'
+import type { Features, HandlingPick, Teardown, TeardownSeam } from '@/lib/api'
 import type { SeamForm } from '@/lib/teardown'
 import { IconCircleCheck, IconDeviceFloppy, IconPlus, IconX } from '@tabler/icons-vue'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import DiscardConfirm from '@/components/capture/DiscardConfirm.vue'
 import VideoCapture from '@/components/capture/VideoCapture.vue'
-import { api, ApiError, DEFAULT_SETTINGS, keyFrom, LENGTH_UNITS, maySaveTeardown } from '@/lib/api'
+import { api, ApiError, can, DEFAULT_SETTINGS, keyFrom, LENGTH_UNITS } from '@/lib/api'
+import { loadSession, useSession } from '@/lib/session'
 import { nameIn } from '@/lib/lists'
 import { showExact } from '@/lib/steps'
 import { captureStill } from '@/lib/still'
@@ -30,7 +31,7 @@ const emit = defineEmits<{ saved: [key: string, version: number] }>()
 const { t, locale } = useI18n()
 
 const features = ref<Features | null>(null)
-const session = ref<Session | null>(null)
+const session = useSession()
 const teardowns = ref<Teardown[]>([])
 const current = ref<Teardown | null>(null)
 const forms = ref<Record<number, SeamForm>>({})
@@ -50,11 +51,11 @@ const open = computed(() => current.value?.status === 'open')
 const maxSize = computed(() => sizeText(features.value?.max_video_bytes ?? 0))
 const exact = (text: string) => showExact(text, locale.value)
 const noStill = computed(() => current.value ? seamsWithoutStill(current.value.seams.length, current.value.stills) : [])
-const canSave = computed(() => open.value && current.value!.complete && maySaveTeardown(session.value) && !noStill.value.length)
+const canSave = computed(() => open.value && current.value!.complete && can(session.value, 'save_teardown') && !noStill.value.length)
 const saveWhy = computed(() => {
   if (!open.value || !current.value!.complete || canSave.value)
     return null
-  if (!maySaveTeardown(session.value))
+  if (!can(session.value, 'save_teardown'))
     return t('teardown.saveOwner')
   return t('teardown.saveStills', { seams: noStill.value.join(', ') })
 })
@@ -191,7 +192,7 @@ onMounted(() => run(async () => {
   features.value = found
   teardowns.value = listed
   try {
-    session.value = await api.session()
+    await loadSession()
   }
   catch {
     // No session read, no save button; marking works as before.

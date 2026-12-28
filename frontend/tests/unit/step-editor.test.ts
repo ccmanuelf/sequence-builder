@@ -1,9 +1,11 @@
 import type { SequenceFile } from '@/lib/api'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
 import { i18n } from '@/i18n'
 import StepEditor from '@/screens/StepEditor.vue'
 import { withLists } from './listsFixture'
+import { setSession } from '@/lib/session'
+import { SOLO } from './sessionFixture'
 
 // The editor mounted with Vue and the real AG Grid, in jsdom. Cells are edited the way a click and typing edit them,
 // and the test reads the request the editor sends. Only fetch is replaced; the backend's own answers are checked in
@@ -106,6 +108,8 @@ function select(host: HTMLElement, opId: string) {
 const saved = () => vi.fn(async (_path: string, _init: RequestInit) => new Response(JSON.stringify({ sequence: { version: 2 } }), { status: 201 }))
 
 let mounted: { unmount: () => void } | undefined
+// The one user of solo mode, Admin, as the app reads it before any screen shows (App.vue).
+beforeEach(() => setSession(SOLO))
 afterEach(() => {
   mounted?.unmount()
   mounted = undefined

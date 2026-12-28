@@ -67,6 +67,14 @@
       "creator": "Creador",
       "poweruser": "PowerUser",
       "admin": "Admin"
+    },
+    "signOut": "Cerrar sesión",
+    "signIn": {
+      "heading": "Iniciar sesión",
+      "lead": "Esta instalación está en modo de equipo: inicie sesión con su cuenta.",
+      "name": "Nombre de la cuenta",
+      "password": "Contraseña",
+      "submit": "Iniciar sesión"
     }
   },
   "products": {
@@ -436,9 +444,14 @@
       "anatomy": {
         "title": "Revelado de anatomía",
         "p1": "Con imágenes o páginas de ficha técnica, sin muestra, \"Revelado de anatomía\" en una versión, o \"Revelado de anatomía de un producto nuevo\", inicia un mapa de partes. Suba imágenes PNG o JPEG; las más grandes se reducen a 1600 px. Arrastre un recuadro por cada parte; dele un nombre propio, su fase y sus pasos: pasos iniciales o códigos de una biblioteca cargada. Un paso inicial suma ((SMV) ÷ (su factor de tolerancia)); un código, los minutos de su sistema. Guardar agrega cada paso con la etiqueta estimado y conserva el mapa.",
-        "p2": "Donde el dueño activó el borrador con IA en Configuración, con Claude Code instalado, \"Hacer un borrador de las partes con IA\" va primero, después de que usted confirma su aviso: envía las imágenes y la lista de pasos de la biblioteca a Anthropic mediante la CLI de Claude Code. Usted revisa sus partes antes de guardar. La demostración pública nunca llama a la IA; se marca a mano.",
+        "p2": "Donde un PowerUser o Admin activó el borrador con IA en Configuración, con Claude Code instalado, \"Hacer un borrador de las partes con IA\" va primero, después de que usted confirma su aviso: envía las imágenes y la lista de pasos de la biblioteca a Anthropic mediante la CLI de Claude Code. Usted revisa sus partes antes de guardar. La demostración pública nunca llama a la IA.",
         "p3": "Un despiece posterior de esa versión puede nombrar la parte que corrige cada costura; sus pasos reemplazan los estimados de esa parte, registrados en el mapa.",
         "example": "Ejemplo (los SMV son los de la biblioteca inicial, del primer estudio de muestra): parte \"Bajo\" con los pasos iniciales \"Dobladillar el bajo\" (SMV 0,389, de máquina) y \"Corte final de hilos\" (SMV 0,429, manual), con 15 % de personal y fatiga y 5 % de demora de máquina. Dobladillar el bajo = ((0,389) ÷ ((1) + (0,15) + (0,05))) = 0,32417. Corte final de hilos = ((0,429) ÷ ((1) + (0,15))) = 0,37304. Minutos básicos de la parte = ((0,32417) + (0,37304)) = 0,69721."
+      },
+      "team": {
+        "title": "Modo de equipo y roles",
+        "p1": "En modo individual, el predeterminado, la aplicación corre en su máquina sin inicio de sesión, usted es Admin y solo responde a esa máquina. En modo de equipo cuatro roles deciden qué ve y cambia cada cuenta: un Lector abre y revisa; un Creador además crea y edita borradores, estudios, despieces, mapas de partes e importaciones; un PowerUser además libera versiones y cambia lo que otros usan; un Admin además administra cuentas.",
+        "p2": "Un Admin activa el modo de equipo en \"Modo de equipo y cuentas\", nombrando primero su cuenta y una contraseña de al menos 15 caracteres, para no quedarse fuera. Después todos inician sesión; la página oculta lo que un rol no puede usar, y el backend lo rechaza igual. Las cuentas se desactivan, nunca se borran. El puesto de ingeniero, desactivado por omisión, no cambia permisos. Compartida en red, necesita https delante (vea el README). La demostración pública se queda en modo individual."
       }
     }
   },
@@ -618,13 +631,15 @@
     "approveWide": "Aprobar con la etiqueta dispersión amplia y guardar la versión {n}",
     "wideTag": "dispersión amplia",
     "saved": "Versión {n} guardada con {id} medido; el video se borró.",
-    "approveOwner": "Solo el responsable del estudio lo aprueba, y esta sesión no es ese responsable.",
+    "approveOwner": "Solo una cuenta de Creador, PowerUser o Admin aprueba un estudio.",
     "approveStills": "Los ciclos {cycles} aún no tienen imagen fija, así que el estudio no se puede aprobar: deshaga hasta ellos y márquelos de nuevo.",
     "discard": "Descartar este estudio",
     "discardConfirm": "¿Descartar el estudio {n}? Se borran su video, sus marcas, sus calificaciones y sus imágenes fijas, y no se puede deshacer. La versión estudiada queda como está.",
     "discardYes": "Sí, descartar el estudio {n}",
     "discardNo": "Conservarlo",
-    "discarded": "El estudio {n} se descartó: se borraron su video, sus marcas, sus calificaciones y sus imágenes fijas."
+    "discarded": "El estudio {n} se descartó: se borraron su video, sus marcas, sus calificaciones y sus imágenes fijas.",
+    "owner": "Responsable por omisión del estudio: el supervisor.",
+    "ownerEngineer": "Responsable por omisión del estudio: el supervisor, o el ingeniero."
   },
   "teardown": {
     "open": "Despiece",
@@ -694,7 +709,7 @@
     "totalLine": "Minutos básicos = {parts} = {basic}",
     "save": "Guardar la versión {n} con estas costuras",
     "saveNew": "Guardar {name} como versión 1",
-    "saveOwner": "Solo el responsable del despiece, el supervisor o el planificador, lo guarda.",
+    "saveOwner": "Solo una cuenta de Creador, PowerUser o Admin guarda un despiece; su responsable por omisión es el supervisor o el planificador.",
     "saveStills": "Las costuras {seams} aún no tienen imagen fija: deshaga hasta ellas y márquelas de nuevo.",
     "fillFirst": "Guarde los datos de cada costura, cada una calculada, antes de guardar el despiece.",
     "discard": "Descartar este despiece",
@@ -768,7 +783,7 @@
     "saveParts": "Primero guarde las partes.",
     "save": "Guardar la versión {n} con estas partes",
     "saveNew": "Guardar {name} como versión 1",
-    "saveOwner": "Solo el dueño del mapa de partes, el planificador, lo guarda.",
+    "saveOwner": "Solo una cuenta de Creador, PowerUser o Admin guarda un mapa de partes; su responsable por omisión es el planificador.",
     "corrections": "Correcciones de despieces posteriores",
     "correction": "Parte {part} corregida por el despiece {teardown} en la versión {v}",
     "discard": "Descartar este mapa de partes",
@@ -785,7 +800,50 @@
     "aiOnMissing": "El borrador con IA está activado, pero el ejecutable claude no se encuentra en este equipo, así que las partes se marcan a mano.",
     "switchOn": "Activar el borrador con IA",
     "switchOff": "Desactivar el borrador con IA",
-    "ownerOnly": "Solo el dueño de la instalación cambia esta configuración.",
+    "ownerOnly": "Solo un PowerUser o un Admin cambia esta configuración.",
     "demo": "La demostración pública nunca llama a la IA: las partes se marcan a mano."
+  },
+  "team": {
+    "heading": "Modo de equipo y cuentas",
+    "soloLead": "Modo individual: esta instalación tiene un solo usuario, el Admin, sin inicio de sesión. En modo de equipo cada persona inicia sesión con una cuenta, y su rol decide qué ve y qué cambia.",
+    "ownName": "Nombre de su cuenta",
+    "ownPassword": "Su contraseña",
+    "repeat": "Repita la contraseña",
+    "mismatch": "Las dos contraseñas no coinciden.",
+    "setUp": "Configurar el modo de equipo",
+    "turnOn": "Activar el modo de equipo",
+    "confirmOn": "¿Activar el modo de equipo? Desde entonces todos inician sesión, y usted inicia sesión como {name}, Admin.",
+    "yesOn": "Sí, activarlo",
+    "notNow": "Ahora no",
+    "accounts": "Cuentas",
+    "keptNote": "Una cuenta nunca se borra: desactívela, y su historial se conserva.",
+    "name": "Nombre de la cuenta",
+    "role": "Rol",
+    "status": "Estado",
+    "enabled": "Activa",
+    "disabledWord": "Desactivada",
+    "disable": "Desactivar",
+    "enable": "Activar",
+    "roleOf": "Rol de {name}",
+    "disableNamed": "Desactivar {name}",
+    "enableNamed": "Activar {name}",
+    "newPasswordFor": "Contraseña nueva para {name}",
+    "reset": "Restablecer contraseña",
+    "resetNamed": "Restablecer la contraseña de {name}",
+    "resetDone": "La contraseña de {name} quedó restablecida, y sus sesiones terminaron.",
+    "newHeading": "Cuenta nueva",
+    "password": "Contraseña",
+    "create": "Crear la cuenta",
+    "created": "Cuenta {name} creada, como {role}.",
+    "turnOff": "Desactivar el modo de equipo",
+    "confirmOff": "¿Desactivar el modo de equipo? Se cierra la sesión de todos, y quien abra la aplicación es Admin sin iniciar sesión. Las cuentas se conservan.",
+    "yesOff": "Sí, desactivarlo",
+    "engineerHeading": "Puesto de ingeniero",
+    "engineerWhat": "Desactivado por omisión. Activado, la aplicación nombra al ingeniero junto al supervisor como responsable de un estudio Self-doc. No cambia ningún permiso.",
+    "engineerOn": "El puesto de ingeniero está activado.",
+    "engineerOff": "El puesto de ingeniero está desactivado.",
+    "switchEngineerOn": "Activar el puesto de ingeniero",
+    "switchEngineerOff": "Desactivar el puesto de ingeniero",
+    "demo": "La demostración pública se queda en modo individual."
   }
 }

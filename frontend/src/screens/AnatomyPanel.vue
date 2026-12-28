@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import type { Anatomy, AnatomyPart, Features, PartBox, PickOption, Session } from '@/lib/api'
+import type { Anatomy, AnatomyPart, Features, PartBox, PickOption } from '@/lib/api'
 import type { PartForm } from '@/lib/anatomy'
 import { IconCircleCheck, IconDeviceFloppy, IconPlus, IconSparkles, IconX } from '@tabler/icons-vue'
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import DiscardConfirm from '@/components/capture/DiscardConfirm.vue'
 import { boxFromDrag, formOf, partsOf, percentOf, percentText, pickName, shrinkPicture, withPercent } from '@/lib/anatomy'
-import { api, ApiError, DEFAULT_SETTINGS, keyFrom, maySaveAnatomy } from '@/lib/api'
+import { api, ApiError, can, DEFAULT_SETTINGS, keyFrom } from '@/lib/api'
+import { loadSession, useSession } from '@/lib/session'
 import { nameIn } from '@/lib/lists'
 import { showExact } from '@/lib/steps'
 import { sizeText } from '@/lib/study'
@@ -15,7 +16,7 @@ import { sizeText } from '@/lib/study'
 // from the products screen for a new product (no `version`). The planner uploads pictures (kept on this install; the
 // demo maps parts by hand too, SPEC S6, D8), each drawn down to PICTURE_SIDE in the browser first (src/lib/anatomy.ts),
 // draws each part as a box on one picture, names it, picks its phase and the library steps it
-// takes. Where the install's owner switched the AI draft on and the claude executable is found, the AI draft comes
+// takes. Where a PowerUser or an Admin switched the AI draft on and the claude executable is found, the AI draft comes
 // first (SPEC D8): after the notice of what it sends is confirmed, it drafts parts for the user to review and edit here,
 // and saves nothing by itself. The backend works out each part's figures (backend/app/anatomy.py); the save adds each
 // pick as a draft step tagged estimated and freezes the map with its pictures.
@@ -25,7 +26,7 @@ const emit = defineEmits<{ saved: [key: string, version: number] }>()
 const { t, locale } = useI18n()
 
 const features = ref<Features | null>(null)
-const session = ref<Session | null>(null)
+const session = useSession()
 const maps = ref<Anatomy[]>([])
 const current = ref<Anatomy | null>(null)
 const forms = ref<PartForm[]>([])
@@ -61,13 +62,13 @@ const libraryGroups = computed(() => {
   }
   return [...groups.entries()].map(([system, options]) => ({ system, library: options[0]!.library!, options }))
 })
-const canSave = computed(() => open.value && !dirty.value && current.value!.complete && maySaveAnatomy(session.value))
+const canSave = computed(() => open.value && !dirty.value && current.value!.complete && can(session.value, 'save_anatomy'))
 const saveWhy = computed(() => {
   if (!open.value || canSave.value || !current.value!.parts.length)
     return null
   if (dirty.value)
     return t('anatomy.saveParts')
-  if (!maySaveAnatomy(session.value))
+  if (!can(session.value, 'save_anatomy'))
     return t('anatomy.saveOwner')
   return current.value!.missing.join(' ')
 })
@@ -277,7 +278,7 @@ onMounted(() => run(async () => {
   features.value = found
   maps.value = listed
   try {
-    session.value = await api.session()
+    await loadSession()
   }
   catch {
     // No session read, no save button; marking works as before.

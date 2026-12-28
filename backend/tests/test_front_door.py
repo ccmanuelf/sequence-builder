@@ -51,7 +51,7 @@ def content(key: str, status: str, allowed: list[tuple[str, float, str]]) -> dic
 
 def released_version(server: tuple[str, int], key: str, steps: list[tuple[str, float, str]]) -> None:
     """A new product saved as version 1, a draft, then released through the release route, the one way a save is
-    released (app/main.py, may_release)."""
+    released (app/access.py)."""
     assert call(server, "POST", f"/api/products/{key}/versions",
                 {"based_on_version": None, "content": content(key, "draft", steps)})[0] == 201
     assert call(server, "POST", f"/api/products/{key}/versions/1/release")[0] == 200

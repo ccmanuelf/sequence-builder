@@ -2,37 +2,28 @@
 // function here (no orphans). A refusal comes back as ApiError with the backend's own messages, so the page can show
 // the step a check named.
 
-export interface Session { mode: 'solo' | 'team', role: 'reader' | 'creator' | 'poweruser' | 'admin' }
-
-// Who may release a version (SPEC D2): a PowerUser or an Admin; a Creator saves drafts. The page's one check, beside
-// the backend's own (backend/app/main.py, may_release), and where team mode's role check goes (SB11).
-export function mayRelease(session: Session | null) {
-  return session !== null && (session.role === 'poweruser' || session.role === 'admin')
+// Who is using the app (GET /api/session): in solo mode its one user, Admin, with no sign-in; in team mode the signed-in
+// account, or no one yet. `may` says what each of the page's controls may do, from the backend's one permission table
+// (backend/app/access.py); the page hides a control its session may not use, and the backend refuses the call anyway.
+export type Role = 'reader' | 'creator' | 'poweruser' | 'admin'
+export const MAY_ACTIONS = ['edit', 'release', 'load_samples', 'approve_study', 'save_teardown', 'save_anatomy', 'change_settings', 'manage_accounts'] as const
+export type MayAction = typeof MAY_ACTIONS[number]
+export interface Session {
+  mode: 'solo' | 'team'
+  signed_in: boolean
+  role: Role | null
+  name: string | null
+  // The engineer position, off by default: switched on, the app names the engineer beside a step's default owner.
+  engineer_role: boolean
+  may: Record<MayAction, boolean>
 }
 
-// Who may approve a Self-doc study (SPEC S4: the supervisor, the default owner). In solo mode the one user is Admin,
-// who may; the page's one check, beside the backend's own (backend/app/main.py, may_approve_study), where team mode's
-// check goes (SB11).
-export function mayApproveStudy(session: Session | null) {
-  return session !== null && session.role === 'admin'
+export function can(session: Session | null, action: MayAction) {
+  return session?.may?.[action] === true
 }
 
-// Who may save a teardown (SPEC S5: the supervisor or planner, the default owners). In solo mode the one user is
-// Admin, who may; the page's one check, beside the backend's own (backend/app/main.py, may_save_teardown), where team
-// mode's check goes (SB11).
-export function maySaveTeardown(session: Session | null) {
-  return session !== null && session.role === 'admin'
-}
-
-// Who may save a parts map (SPEC S6: the planner) and who may change the install's settings (its owner). In solo mode
-// the one user is Admin, who may; the page's checks, beside the backend's own (backend/app/main.py, may_save_anatomy
-// and may_change_settings), where team mode's checks go (SB11).
-export function maySaveAnatomy(session: Session | null) {
-  return session !== null && session.role === 'admin'
-}
-export function mayChangeSettings(session: Session | null) {
-  return session !== null && session.role === 'admin'
-}
+// An account as the Admin's screen lists it: never removed, only disabled; its password never leaves the backend.
+export interface Account { id: number, name: string, role: Role, disabled: boolean, created_at: string, changed_at: string }
 
 // What this install allows (GET /api/features): video upload and the AI draft are off in demo mode (SPEC D1); picture
 // upload, for the manual Anatomy reveal, is on everywhere (SPEC S6, D8). The AI draft also says whether its owner switched it on, whether the claude executable is found, and
@@ -525,16 +516,38 @@ function messagesOf(body: any, status: number): string[] {
         : [`HTTP ${status}`]
 }
 
+function json(method: string, body: unknown): RequestInit {
+  return { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }
+}
+
+// Sent on the window when the backend refuses a call for want of a sign-in (team mode, a session that ended): the app
+// reads who is using it again and shows the sign-in screen (App.vue).
+export const SIGNED_OUT = 'sequence-builder:signed-out'
+
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, init)
   const body = await response.json().catch(() => null)
-  if (!response.ok)
+  if (!response.ok) {
+    if (response.status === 401 && path !== '/api/session')
+      window.dispatchEvent(new Event(SIGNED_OUT))
     throw new ApiError(response.status, messagesOf(body, response.status))
+  }
   return body as T
 }
 
 export const api = {
   session: () => call<Session>('/api/session'),
+  // Team mode: signing in and out. The session's token lives only in an HttpOnly cookie the browser keeps.
+  signIn: (name: string, password: string) => call<Session>('/api/session', json('POST', { name, password })),
+  signOut: () => call<Session>('/api/session', { method: 'DELETE' }),
+  // Team mode on, with the Admin's own account named first, or off again.
+  teamOn: (name: string, password: string) => call<Session>('/api/team', json('PUT', { on: true, name, password })),
+  teamOff: () => call<Session>('/api/team', json('PUT', { on: false })),
+  accounts: () => call<Account[]>('/api/accounts'),
+  createAccount: (name: string, role: Role, password: string) => call<Account>('/api/accounts', json('POST', { name, role, password })),
+  changeAccount: (id: number, change: { role?: Role, disabled?: boolean }) => call<Account>(`/api/accounts/${id}`, json('PUT', change)),
+  resetPassword: (id: number, password: string) => call<Account>(`/api/accounts/${id}/password`, json('PUT', { password })),
+  switchEngineerRole: (on: boolean) => call<{ engineer_role: boolean }>('/api/settings/engineer-role', json('PUT', { on })),
   products: () => call<ProductRow[]>('/api/products'),
   versions: (key: string) => call<VersionRow[]>(`/api/products/${encodeURIComponent(key)}/versions`),
   version: (key: string, version: number) =>

@@ -1,22 +1,22 @@
 <script setup lang="ts">
-import type { Features, Session } from '@/lib/api'
+import type { Features } from '@/lib/api'
 import { IconSettings } from '@tabler/icons-vue'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { api, ApiError, mayChangeSettings } from '@/lib/api'
+import { api, ApiError } from '@/lib/api'
+import { useCan } from '@/lib/session'
 
-// The install's settings (SPEC D8, Where data goes): the AI draft's switch, off by default, which only the install's
-// owner turns. The switch says, before it is turned on, what the AI draft sends and where; the Anatomy reveal asks for
+// The install's settings (SPEC D8, Where data goes): the AI draft's switch, off by default, which only a PowerUser or
+// an Admin turns. The switch says, before it is turned on, what the AI draft sends and where; the Anatomy reveal asks for
 // the notice to be confirmed again before the first send (AnatomyPanel). The public demo never calls AI.
 const { t } = useI18n()
 
 const features = ref<Features | null>(null)
-const session = ref<Session | null>(null)
 const errors = ref<string[]>([])
 const busy = ref(false)
 
 const ai = computed(() => features.value?.ai_draft ?? null)
-const owner = computed(() => mayChangeSettings(session.value))
+const owner = useCan('change_settings')
 const state = computed(() => {
   if (!ai.value)
     return ''
@@ -45,7 +45,6 @@ const flip = async () => {
 onMounted(async () => {
   try {
     features.value = await api.features()
-    session.value = await api.session()
   }
   catch (error) {
     errors.value = error instanceof ApiError ? error.messages : [t('products.unreachable')]

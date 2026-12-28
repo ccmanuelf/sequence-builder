@@ -144,6 +144,11 @@ describe.each(Object.entries(languages))('the guide\'s Anatomy reveal section, i
     const quoted = [section.p1, section.p2, section.p3].flatMap(text => [...text.matchAll(/"([^"]+)"/g)].map(match => match[1]))
     expect(quoted).toEqual([messages.anatomy.open, messages.anatomy.openNew, messages.anatomy.aiDraft])
   })
+
+  it('the team section names the Admin\'s screen by its own heading', () => {
+    const quoted = [...messages.guide.sections.team.p2.matchAll(/"([^"]+)"/g)].map(match => match[1])
+    expect(quoted).toEqual([messages.team.heading])
+  })
 })
 
 describe('the guide\'s sections', () => {
@@ -151,7 +156,7 @@ describe('the guide\'s sections', () => {
     const enSections = sectionsOf(en)
     const esSections = sectionsOf(es)
     expect(Object.keys(esSections)).toEqual(Object.keys(enSections))
-    expect(Object.keys(enSections)).toEqual(['frontDoor', 'versions', 'editor', 'download', 'exports', 'allowances', 'timeSystems', 'gsd', 'mostModapts', 'lists', 'imports', 'selfDoc', 'teardown', 'anatomy'])
+    expect(Object.keys(enSections)).toEqual(['frontDoor', 'versions', 'editor', 'download', 'exports', 'allowances', 'timeSystems', 'gsd', 'mostModapts', 'lists', 'imports', 'selfDoc', 'teardown', 'anatomy', 'team'])
     for (const id of Object.keys(enSections)) {
       expect(Object.keys(esSections[id]!), id).toEqual(Object.keys(enSections[id]!))
       expect(Object.keys(enSections[id]!).filter(key => /^p\d+$/.test(key)).length, id).toBeGreaterThan(0)

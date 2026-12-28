@@ -175,7 +175,12 @@ def test_a_version_reads_back_as_the_file_it_was_saved_as(server: tuple[str, int
 
 
 def test_solo_mode_makes_the_one_user_admin(server: tuple[str, int]) -> None:
-    assert call(server, "GET", "/api/session") == (200, {"mode": "solo", "role": "admin"})
+    status, answer = call(server, "GET", "/api/session")
+    assert status == 200
+    assert answer == {"mode": "solo", "signed_in": True, "role": "admin", "name": None, "engineer_role": False,
+                      "may": {"edit": True, "release": True, "load_samples": True, "approve_study": True,
+                              "save_teardown": True, "save_anatomy": True, "change_settings": True,
+                              "manage_accounts": True}}
 
 
 def test_saves_at_the_same_moment_each_take_their_own_number(tmp_path: Path) -> None:

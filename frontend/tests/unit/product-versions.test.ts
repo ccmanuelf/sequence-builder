@@ -1,8 +1,10 @@
-import type { SequenceFile, VersionMinutes } from '@/lib/api'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { Role, SequenceFile, VersionMinutes } from '@/lib/api'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h } from 'vue'
 import { i18n } from '@/i18n'
 import ProductVersions from '@/screens/ProductVersions.vue'
+import { setSession } from '@/lib/session'
+import { SOLO, sessionAs } from './sessionFixture'
 
 // The product screen mounted with Vue, in jsdom. Only fetch is replaced, answering as the backend does; the backend's
 // own answers are checked in backend/tests/test_allowances.py and through the browser in tests/e2e/allowances.spec.ts.
@@ -50,6 +52,8 @@ function backend() {
 }
 
 let unmount: (() => void) | undefined
+// The one user of solo mode, Admin, as the app reads it before any screen shows (App.vue).
+beforeEach(() => setSession(SOLO))
 afterEach(() => {
   unmount?.()
   vi.unstubAllGlobals()
@@ -127,12 +131,11 @@ describe('the product screen\'s minutes', () => {
 // Releasing a version from this screen (SPEC D2). The backend is a small stand-in that keeps the versions' statuses,
 // so the screen shows what it would read back; the release's own rules are checked in backend/tests/test_release.py.
 describe('releasing the version shown', () => {
-  function releasingBackend(role: string, statuses: Record<number, 'draft' | 'released'>) {
+  function releasingBackend(role: Role, statuses: Record<number, 'draft' | 'released'>) {
+    setSession(sessionAs(role))
     const fileOf = (version: number) => ({ ...file, sequence: { ...file.sequence, version, based_on_version: version === 1 ? null : version - 1, status: statuses[version] } })
     return vi.fn(async (path: string, init?: RequestInit) => {
       const ok = (body: unknown) => new Response(JSON.stringify(body), { status: 200 })
-      if (path === '/api/session')
-        return ok({ mode: 'solo', role })
       if (path === '/api/products/tee/versions')
         return ok(Object.keys(statuses).map(Number).sort((a, b) => b - a).map(version => ({ version, based_on_version: null, status: statuses[version], note: null, saved_at: file.created_at })))
       const match = /^\/api\/products\/tee\/versions\/(\d+)(\/minutes|\/release)?$/.exec(path)
