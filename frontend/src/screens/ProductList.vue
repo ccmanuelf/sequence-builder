@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Operation, ProductRow } from '@/lib/api'
-import { IconFolderOpen, IconPlus, IconScissors } from '@tabler/icons-vue'
+import { IconFolderOpen, IconPhoto, IconPlus, IconScissors } from '@tabler/icons-vue'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Field from '@/components/shared/Field.vue'
@@ -10,6 +10,8 @@ import { useBuiltinLists } from '@/composables/useBuiltinLists'
 import { api, ApiError, DEFAULT_SETTINGS, keyFrom, KINDS, PHASE_LIST_NAMES } from '@/lib/api'
 import { entryList, nameIn, phaseEntries } from '@/lib/lists'
 import { isAmbiguous } from '@/lib/steps'
+import AiSettings from '@/screens/AiSettings.vue'
+import AnatomyPanel from '@/screens/AnatomyPanel.vue'
 import TeardownPanel from '@/screens/TeardownPanel.vue'
 
 // The product list, one tap from the front door: every saved product with its newest version, and a new product saved
@@ -17,7 +19,8 @@ import TeardownPanel from '@/screens/TeardownPanel.vue'
 // A new product starts with one step in one phase, because a sequence file always holds at least one of each (format
 // v1). The phase is picked from the built-in lists' newest versions (SPEC D5); the step is numbered 10, with id S10, as in the
 // format's own examples. A new product's version 1 may come from a table-mode teardown instead (TeardownPanel, SPEC S5),
-// its seams as its steps: the product opens once the teardown is saved.
+// its seams as its steps, or from the Anatomy reveal's parts map (AnatomyPanel, SPEC S6), its picks as its steps: the
+// product opens once either is saved. The install's settings (AiSettings) hold the AI draft's switch (SPEC D8).
 const emit = defineEmits<{ open: [key: string] }>()
 
 const { t, locale } = useI18n()
@@ -35,6 +38,7 @@ const basicText = ref('')
 const saving = ref(false)
 const saveErrors = ref<string[]>([])
 const teardownOpen = ref(false)
+const anatomyOpen = ref(false)
 
 const key = computed(() => keyFrom(name.value))
 // A blank is never read as 0: the number must be typed. A comma that could be thousands or a decimal ("1,000") is
@@ -199,6 +203,16 @@ onMounted(() => {
       </button>
       <TeardownPanel v-if="teardownOpen" class="mt-4" @saved="(key) => { void load(); emit('open', key) }" />
     </section>
+
+    <section aria-labelledby="new-anatomy-heading" class="max-w-3xl">
+      <h2 id="new-anatomy-heading" class="mb-3 text-heading-3">{{ t('anatomy.openNew') }}</h2>
+      <button type="button" class="obtn" :aria-pressed="anatomyOpen" data-testid="new-anatomy-button" @click="anatomyOpen = !anatomyOpen">
+        <IconPhoto class="ic" aria-hidden="true" />{{ t('anatomy.openNew') }}
+      </button>
+      <AnatomyPanel v-if="anatomyOpen" class="mt-4" @saved="(key) => { void load(); emit('open', key) }" />
+    </section>
+
+    <AiSettings />
   </div>
 </template>
 

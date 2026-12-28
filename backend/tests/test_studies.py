@@ -242,8 +242,9 @@ def test_the_demo_flag_is_read_from_the_environment(site: Path, tmp_path: Path, 
 def test_an_install_names_what_it_takes(server: tuple[str, int]) -> None:
     status, features = call(server, "GET", "/api/features")
     assert status == 200
-    assert features == {"video_upload": True, "max_video_bytes": 1024 ** 3,
-                        "video_types": ["video/mp4", "video/quicktime", "video/webm"]}
+    # The Anatomy reveal's keys are checked in tests/test_anatomy.py.
+    assert {key: features[key] for key in ("video_upload", "max_video_bytes", "video_types")} == {
+        "video_upload": True, "max_video_bytes": 1024 ** 3, "video_types": ["video/mp4", "video/quicktime", "video/webm"]}
 
 
 # Which steps take a study.

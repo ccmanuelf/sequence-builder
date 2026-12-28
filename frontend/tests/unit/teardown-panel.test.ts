@@ -53,6 +53,7 @@ function teardown(over: Partial<Teardown> = {}): Teardown {
     phases: [{ key: 'assembly', en: 'Assembly', es: 'Assembly' }],
     gsd_library: null,
     starter_steps: [{ key: 'r04', en: 'Trim threads', es: 'Cortar hilos', kind: 'manual', smv: 0.241 }],
+    parts_map: null,
     ...over,
   }
 }
@@ -163,6 +164,25 @@ describe('the teardown screen', () => {
     await settle()
     expect(sent(fetched, 'POST /api/teardowns/1/seams')).toHaveLength(1)
     expect(clean(host.querySelector('[data-testid="teardown-errors"]'))).toBe(i18n.global.t('teardown.notAfter'))
+  })
+
+  it('offers the parts of the version\'s parts map and sends the part a seam corrects', async () => {
+    const marked = teardown({ seams: [{ ...filledSeam, figures: null }], stills: [1], parts_map: { anatomy_id: 4, parts: [{ n: 2, name: 'Side seam' }] } })
+    const { host, fetched } = await mountPanel({
+      'GET /api/features': features(true),
+      'GET /api/products/tee/teardowns': [marked],
+      'PUT /api/teardowns/1/seams/1': marked,
+    })
+    host.querySelector<HTMLButtonElement>('[data-testid="teardown-list"] tbody button')!.click()
+    await settle()
+    const seam = host.querySelector('[data-seam="1"]')!
+    const part = seam.querySelector<HTMLSelectElement>('select[aria-label="Part it corrects, seam 1"]')!
+    expect([...part.options].map(clean)).toEqual(['None', 'Part 2, Side seam'])
+    type(part, '2')
+    await settle()
+    seam.querySelector<HTMLButtonElement>('[data-testid="seam-save-1"]')!.click()
+    await settle()
+    expect(JSON.parse(sent(fetched, 'PUT /api/teardowns/1/seams/1')[0] as string).part).toBe(2)
   })
 
   it('sends a seam\'s details as typed, a blank left out, and the starter handling picked', async () => {
@@ -290,7 +310,11 @@ describe('the teardown helpers', () => {
   it('send a seam as typed, never reading a blank as 0 or picking a unit', () => {
     const form = { ...formOf({ n: 1, mark: 1, figures: null }), length: ' ', rpm: '3,5', density: 'ten' }
     expect(detailsOf(form)).toEqual({ operation: '', phase: '', guide: '', stop: '', handling: [], length: {}, rpm: 3.5, stitches_per_length: 'ten' })
-    expect(formOf(filledSeam)).toEqual({ operation: 'Close the side seam', phase: 'assembly', length: '20', unit: 'in', rpm: '4000', density: '12', guide: 'M', stop: 'A', handling: [{ from: 'starter', key: 'r04' }] })
+    expect(formOf(filledSeam)).toEqual({ operation: 'Close the side seam', phase: 'assembly', length: '20', unit: 'in', rpm: '4000', density: '12', guide: 'M', stop: 'A', handling: [{ from: 'starter', key: 'r04' }], part: '' })
+    // A seam that names the part it corrects sends its number; none sends no part.
+    expect(formOf({ ...filledSeam, part: 2 }).part).toBe('2')
+    expect(detailsOf({ ...formOf(filledSeam), part: '2' }).part).toBe(2)
+    expect('part' in detailsOf(formOf(filledSeam))).toBe(false)
   })
 
   it('name the seams with no still', () => {

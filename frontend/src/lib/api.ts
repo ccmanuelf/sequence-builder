@@ -24,8 +24,62 @@ export function maySaveTeardown(session: Session | null) {
   return session !== null && session.role === 'admin'
 }
 
-// What this install allows (GET /api/features): video upload is off in demo mode (SPEC D1).
-export interface Features { video_upload: boolean, max_video_bytes: number, video_types: string[] }
+// Who may save a parts map (SPEC S6: the planner) and who may change the install's settings (its owner). In solo mode
+// the one user is Admin, who may; the page's checks, beside the backend's own (backend/app/main.py, may_save_anatomy
+// and may_change_settings), where team mode's checks go (SB11).
+export function maySaveAnatomy(session: Session | null) {
+  return session !== null && session.role === 'admin'
+}
+export function mayChangeSettings(session: Session | null) {
+  return session !== null && session.role === 'admin'
+}
+
+// What this install allows (GET /api/features): video upload and the AI draft are off in demo mode (SPEC D1); picture
+// upload, for the manual Anatomy reveal, is on everywhere (SPEC S6, D8). The AI draft also says whether its owner switched it on, whether the claude executable is found, and
+// when the notice of what it sends was confirmed.
+export interface AiDraftState { demo: boolean, on: boolean, cli_found: boolean, notice_confirmed_at: string | null }
+export interface Features {
+  video_upload: boolean
+  max_video_bytes: number
+  video_types: string[]
+  picture_upload: boolean
+  max_picture_bytes: number
+  picture_types: string[]
+  ai_draft: AiDraftState
+}
+export interface InstallSettings { ai_draft: boolean, ai_notice_confirmed_at: string | null }
+
+// The Anatomy reveal (SPEC S6, D8) as the backend keeps and works it out (backend/app/anatomy.py): the map's pictures,
+// each part as a box on one picture with its name, phase and picks, each pick's basic minutes and the part's, every
+// figure as exact decimal text; the steps a part may pick; and, once saved, each part's op ids and the corrections a
+// later teardown made.
+export interface PartBox { x: number, y: number, w: number, h: number }
+export interface PartDetails { name: string, phase: string | null, picture: number, box: PartBox, picks: string[], ai: boolean }
+export interface PickOption { id: string, from: 'starter' | 'library', key: string, en: string, es: string, kind?: string, smv?: number, system?: string, library?: { name: string, version: string } }
+export interface PickFigure { id: string, from: 'starter' | 'library', key: string, en: string, es: string, basic_min: string, smv?: string, allowance_factor?: string, system?: string, tmu?: string, minutes_per_tmu?: string }
+export interface PartFigures { errors: string[], picks: PickFigure[], basic_min: string | null }
+export type AnatomyPart = PartDetails & { n: number, figures: PartFigures, op_ids?: string[] }
+export interface AnatomyCorrection { part: number, teardown_id: number, version: number, replaced: string[], added: string[], corrected_at: string }
+export interface Anatomy {
+  id: number
+  product_key: string
+  version: number | null
+  product_name: string | null
+  created_at: string
+  parts: AnatomyPart[]
+  ai_draft: PartDetails[] | null
+  ai_drafted_at: string | null
+  status: 'open' | 'saved'
+  saved_version: number | null
+  saved_at: string | null
+  pictures: { n: number, media: string }[]
+  corrections: AnatomyCorrection[]
+  missing: string[]
+  complete: boolean
+  settings: { pace_level: string, speed_term: string, personal_fatigue_percent: number, machine_delay_percent: number }
+  phases: { key: string, en: string, es: string }[]
+  options: PickOption[]
+}
 
 // A Self-doc study as the backend keeps and works it out (backend/app/studies.py): its marks in seconds, its readings,
 // and, once every cycle is marked, the spread check and the basic minutes, each figure as exact decimal text.
@@ -89,6 +143,8 @@ export interface SeamDetails {
   guide: string
   stop: string
   handling: HandlingPick[]
+  // The part of the version's parts map the seam corrects, left out for none.
+  part?: number
 }
 export interface SeamStarter { key: string, en: string, es: string, kind: string, study?: string | null, machine_type?: string | null, smv: string, allowance_factor: string, basic_min: string, stored: number }
 export interface SeamFigures {
@@ -101,7 +157,7 @@ export interface SeamFigures {
   basic_min: string | null
   stored: number | null
 }
-export type TeardownSeam = { n: number, mark: number, figures: SeamFigures | null } & Partial<SeamDetails>
+export type TeardownSeam = { n: number, mark: number, figures: SeamFigures | null, part?: number } & Partial<SeamDetails>
 export interface Teardown {
   id: number
   product_key: string
@@ -119,6 +175,8 @@ export interface Teardown {
   phases: { key: string, en: string, es: string }[]
   gsd_library: { name: string, version: string, codes: { code: string, tmu: string, description: string }[] } | null
   starter_steps: { key: string, en: string, es: string, kind: string, smv: number }[]
+  // The version's parts map, when it has one: the parts a seam may name, those whose estimated steps are still there.
+  parts_map: { anatomy_id: number, parts: { n: number, name: string }[] } | null
 }
 
 export interface StudyMarking { cycles: number, marks: number[], rating: SelfDocStudy['rating'], cycle_ratings: SelfDocStudy['cycle_ratings'] }
@@ -594,6 +652,41 @@ export const api = {
   // new product's phases. The video is deleted.
   saveTeardown: (id: number, lang: string) =>
     call<{ version: SequenceFile, teardown: Teardown }>(`/api/teardowns/${id}/save`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ lang }),
+    }),
+  // Install settings: the AI draft's switch (its owner's) and the record that its notice was confirmed.
+  settings: () => call<InstallSettings>('/api/settings'),
+  switchAiDraft: (on: boolean) =>
+    call<InstallSettings>('/api/settings/ai-draft', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ on }) }),
+  confirmAiNotice: () =>
+    call<InstallSettings>('/api/settings/ai-notice', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ confirmed: true }) }),
+  anatomies: (key: string) => call<Anatomy[]>(`/api/products/${encodeURIComponent(key)}/anatomies`),
+  // The parts maps that start a new product, for the products screen.
+  newProductAnatomies: () => call<Anatomy[]>('/api/anatomies'),
+  // A parts map of a saved version, or one that starts a new product with its name and settings.
+  newAnatomy: (key: string, start: { version: number } | { product_name: string, settings: typeof DEFAULT_SETTINGS }) =>
+    call<Anatomy>(`/api/products/${encodeURIComponent(key)}/anatomies`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(start),
+    }),
+  // A picture's bytes with its type; the backend checks both by the first bytes and keeps it in its database.
+  addPicture: (id: number, file: Blob) =>
+    call<Anatomy>(`/api/anatomies/${id}/pictures`, { method: 'POST', headers: { 'content-type': file.type || 'application/octet-stream' }, body: file }),
+  pictureUrl: (id: number, n: number) => `/api/anatomies/${id}/pictures/${n}`,
+  removePicture: (id: number, n: number) => call<Anatomy>(`/api/anatomies/${id}/pictures/${n}`, { method: 'DELETE' }),
+  // The parts as the page holds them; the backend checks each and answers with its figures.
+  putParts: (id: number, parts: PartDetails[]) =>
+    call<Anatomy>(`/api/anatomies/${id}/parts`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ parts }) }),
+  // The AI draft (SPEC D8): its parts come back for the user to review and edit; the backend keeps none as a part.
+  aiDraft: (id: number) => call<{ draft: PartDetails[], anatomy: Anatomy }>(`/api/anatomies/${id}/ai-draft`, { method: 'POST' }),
+  discardAnatomy: (id: number) => call<{ discarded: number }>(`/api/anatomies/${id}`, { method: 'DELETE' }),
+  // Saves each part's picks as draft steps tagged estimated, as the next version or a new product's version 1, and
+  // freezes the map; `lang` names the steps and a new product's phases.
+  saveAnatomy: (id: number, lang: string) =>
+    call<{ version: SequenceFile, anatomy: Anatomy }>(`/api/anatomies/${id}/save`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ lang }),
