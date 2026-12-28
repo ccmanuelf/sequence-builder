@@ -17,6 +17,7 @@ export function sessionAs(role: Role, mode: Session['mode'] = 'team', name: stri
     role,
     name: mode === 'solo' ? null : name,
     engineer_role: false,
+    demo: false,
     may: Object.fromEntries(MAY_ACTIONS.map(action => [action, MAY[role].includes(action)])) as Session['may'],
   }
 }
@@ -29,5 +30,6 @@ export const SIGNED_OUT: Session = {
   role: null,
   name: null,
   engineer_role: false,
+  demo: false,
   may: Object.fromEntries(MAY_ACTIONS.map(action => [action, false])) as Session['may'],
 }

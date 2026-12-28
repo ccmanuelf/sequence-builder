@@ -286,23 +286,7 @@ def test_an_open_map_is_discarded_with_its_pictures(server: tuple[str, int]) -> 
     assert send(server, "GET", f"/api/anatomies/{found['id']}/pictures/1")[0] == 404
 
 
-def test_demo_mode_maps_and_saves_by_hand_and_refuses_the_ai_draft(site: Path, tmp_path: Path) -> None:
-    # SPEC S6, D8: the public demo stays manual, and the manual Anatomy reveal works there; D1 turns off only AI and
-    # video upload.
-    with running(create_app(site, db_path=tmp_path / "demo.db", demo=True)) as address:
-        product(address, "an-demo")
-        features = call(address, "GET", "/api/features")[1]
-        assert [features["picture_upload"], features["video_upload"], features["ai_draft"]["demo"]] == [
-            True, False, True]
-        found = start(address, "an-demo")
-        assert picture(address, found["id"])[0] == 200
-        assert put_parts(address, found["id"], [part()])[0] == 200
-        status, answer = call(address, "POST", f"/api/anatomies/{found['id']}/ai-draft")
-        assert [status, answer["detail"]] == [403, "the public demo never calls AI: mark the parts by hand"]
-        version = saved(address, found["id"])["version"]
-        assert [version["sequence"]["version"], [op["source"] for op in version["operations"]]] == [
-            2, ["entered", "estimated"]]
-        assert call(address, "GET", f"/api/anatomies/{found['id']}")[1]["status"] == "saved"
+# Demo mode maps and saves by hand, in a visitor's own copy: tests/test_demo.py.
 
 
 # The teardown corrects the same map (SPEC S6).

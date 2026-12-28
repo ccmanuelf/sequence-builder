@@ -11,7 +11,12 @@ const { backend: port } = readPorts()
 // answers only this machine, at localhost on its own port (backend/app/gate.py), so another host serves other machines
 // nothing until an Admin turns team mode on. Shared, it needs https in front: see the README's "Sharing a team install".
 const host = process.env.SEQUENCE_BUILDER_HOST || '127.0.0.1'
-if (!['127.0.0.1', 'localhost', '::1'].includes(host)) {
+// The public demo (SEQUENCE_BUILDER_DEMO=1) answers every machine, each visitor in a private copy that is not kept
+// (backend/app/demo.py).
+if (process.env.SEQUENCE_BUILDER_DEMO === '1') {
+  console.log(`Public demo on ${host}, port ${port}: it answers every machine, and nothing a visitor does is kept.`)
+}
+else if (!['127.0.0.1', 'localhost', '::1'].includes(host)) {
   console.log(`Listening on ${host}: in solo mode the app still answers only this machine, at http://localhost:${port}. `
     + 'Turn team mode on to share it, behind https (see the README).')
 }

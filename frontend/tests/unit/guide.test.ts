@@ -156,10 +156,23 @@ describe('the guide\'s sections', () => {
     const enSections = sectionsOf(en)
     const esSections = sectionsOf(es)
     expect(Object.keys(esSections)).toEqual(Object.keys(enSections))
-    expect(Object.keys(enSections)).toEqual(['frontDoor', 'versions', 'editor', 'download', 'exports', 'allowances', 'timeSystems', 'gsd', 'mostModapts', 'lists', 'imports', 'selfDoc', 'teardown', 'anatomy', 'team'])
+    expect(Object.keys(enSections)).toEqual(['frontDoor', 'versions', 'editor', 'download', 'exports', 'allowances', 'timeSystems', 'gsd', 'mostModapts', 'lists', 'imports', 'selfDoc', 'teardown', 'anatomy', 'team', 'demo'])
     for (const id of Object.keys(enSections)) {
       expect(Object.keys(esSections[id]!), id).toEqual(Object.keys(enSections[id]!))
       expect(Object.keys(enSections[id]!).filter(key => /^p\d+$/.test(key)).length, id).toBeGreaterThan(0)
+    }
+  })
+
+  // Wherever a calculation is involved, the section works an example (CLAUDE.md › User Guide). These sections' features
+  // work nothing out (versions, a file's download, team mode and roles, the public demo), so they hold no worked example.
+  it('give a worked example in each section but those whose feature works nothing out', () => {
+    const noCalculation = ['versions', 'download', 'team', 'demo']
+    for (const [id, section] of Object.entries(sectionsOf(en))) {
+      const examples = Object.keys(section).filter(key => key.startsWith('example'))
+      if (noCalculation.includes(id))
+        expect(examples, `the ${id} section has an example with nothing to run`).toEqual([])
+      else
+        expect(examples.length, id).toBeGreaterThan(0)
     }
   })
 

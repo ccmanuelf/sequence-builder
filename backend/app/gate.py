@@ -7,6 +7,9 @@ as Admin, and a remote page whose name it points at 127.0.0.1 (DNS rebinding) ca
 since its requests carry its own name as their Host. An install bound to another host for team mode serves nothing to
 other machines while it is in solo mode.
 
+The public demo (SPEC D1; app/demo.py) has a public name and answers any client, so in demo mode neither the client
+address nor the Host is checked; it stays in solo mode, and each visitor works in a private copy of the database.
+
 In both modes a change (POST, PUT, PATCH or DELETE) is refused when the browser says it comes from another site
 (Sec-Fetch-Site: cross-site), or when it carries an Origin that is not the app's own: the Origin's host and port must be
 the Host header's. A reverse proxy in front of a team install keeps the Host header as the browser sent it.
@@ -71,10 +74,10 @@ def same_origin(origin: str, host: str | None) -> bool:
     return found is not None and found == _host_and_port(host or "", default)
 
 
-def refusal(scope: Scope, team_mode: bool) -> str | None:
+def refusal(scope: Scope, team_mode: bool, demo: bool = False) -> str | None:
     """Why a request may not reach the app, or None when it may."""
     headers = Headers(scope=scope)
-    if not team_mode:
+    if not team_mode and not demo:
         client = scope.get("client")
         if not loopback(client[0] if client else None):
             return NOT_THIS_MACHINE
@@ -94,13 +97,15 @@ class Gate:
     """The ASGI middleware that applies refusal() to every HTTP request. The app serves no websocket (its startup
     check, app/main.py, stops it if one is added), so only HTTP is checked here."""
 
-    def __init__(self, app: ASGIApp, team_mode: Callable[[], bool]) -> None:
+    def __init__(self, app: ASGIApp, team_mode: Callable[[], bool], demo: bool = False) -> None:
         self.app = app
         self.team_mode = team_mode
+        self.demo = demo
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> Any:
         if scope["type"] == "http":
-            why = refusal(scope, await run_in_threadpool(self.team_mode))
+            # The demo never turns team mode on (app/main.py), so it is not read there.
+            why = refusal(scope, False if self.demo else await run_in_threadpool(self.team_mode), self.demo)
             if why is not None:
                 await JSONResponse(status_code=403, content={"detail": why})(scope, receive, send)
                 return

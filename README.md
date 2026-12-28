@@ -105,7 +105,7 @@ machine, can't act as the Admin; in both modes a change (POST, PUT, PATCH, DELET
 refused (`backend/app/gate.py`). The page hides what a role may
 not use, and the backend refuses it anyway. The engineer position, off by default and the Admin's to switch, only names
 the engineer beside the supervisor as a Self-doc study's owner (SPEC S4); it changes no permission. The public demo
-stays in solo mode. Accounts and sessions stay in the local database: nothing about them leaves the machine.
+stays in solo mode and refuses signing in and every account route (*The public demo*, below). Accounts and sessions stay in the local database: nothing about them leaves the machine.
 
 ## The sequence file
 
@@ -168,15 +168,16 @@ code's MODs are the number in it.
 
 ## Where data goes
 
-As SPEC.md › *Where data goes* says, nothing leaves the machine by default. The optional AI draft of the Anatomy reveal
+As SPEC.md › *Where data goes* says, nothing leaves the machine by default; the public demo is the exception by
+design, since it runs on a server and what a visitor loads or types goes to that server (*The public demo*, below). The optional AI draft of the Anatomy reveal
 sends data off it: when it runs (above), the parts map's pictures and its prompt, the library's step ids and names, go
 to Anthropic through the Claude Code CLI, and only on a Claude subscription login: the CLI's own login check must report
 one before anything is sent, the draft loads no `settings.json`, and its environment carries no API key or other
 provider's variable, so it adds no API billing. The "Settings" switch and the parts map say so on screen before the
 first send. In `backend/app`, `anatomy.run_cli` is the one code path that reaches the network, as a search of that
 folder for subprocess and network modules showed. The public demo never calls AI: `SEQUENCE_BUILDER_DEMO=1` turns the
-switch, the AI draft and video upload off; its parts maps are marked by hand, and their pictures stay on the demo's
-machine.
+switch, the AI draft and video upload off; its parts maps are marked by hand, and their pictures stay in the visitor's
+own copy on the demo's machine, discarded with it (*The public demo*, below).
 
 ## Install, run and test
 
@@ -218,8 +219,7 @@ the file elsewhere. A Self-doc study's or a teardown's video is kept in a `video
 the first video uploaded, while its study or teardown is open, and deleted when it is approved or saved; its stills are
 kept in the database, as are a parts map's pictures. None of these is sent off the machine, except a parts map's
 pictures by the AI draft once it is switched on and its notice confirmed (*Where data goes*). Set
-`SEQUENCE_BUILDER_DEMO=1` for the public demo's mode: it turns video upload and the AI draft off, so no study or
-teardown starts there; parts maps are marked by hand there. `npm run test:e2e` builds the page and starts the real backend itself, with an empty database of
+`SEQUENCE_BUILDER_DEMO=1` for the public demo's mode (*The public demo*, below). `npm run test:e2e` builds the page and starts the real backend itself, with an empty database of
 its own, so stop your own backend first. The two ports
 are set in `.env.example`: copy it to `.env` at the repository's root to change them.
 
@@ -227,6 +227,48 @@ are set in `.env.example`: copy it to `.env` at the repository's root to change 
 `uv pip compile requirements-dev.in --python-version 3.13 --universal --generate-hashes --exclude-newer "<two weeks ago>" -o requirements-dev.txt`
 (and the same for `requirements.in`). `DOCS-SOURCES.md` lists every direct dependency in `frontend/package.json` and `backend/*.in` and its docs, as
 `frontend/tests/unit/docs-sources.test.ts` checks.
+
+### The public demo
+
+`SEQUENCE_BUILDER_DEMO=1` puts the app in the public demo's mode (SPEC D1), in `backend/app/demo.py`. Nothing is kept:
+the app opens no shared database (`SEQUENCE_BUILDER_DB` is not read), and each visitor works in a private copy, a SQLite
+file of its own in a temporary folder outside every folder the app serves, made on the visitor's first call with both
+sample sequences loaded and released, and named by a random cookie (HttpOnly, SameSite=Strict, Secure over https). What
+one visitor saves, releases, exports or maps is in that copy and in no other visitor's. A copy unused for 30 minutes is
+discarded, and a copy that has only been read (no change accepted yet) after 2 minutes unused. A new copy needs room
+under 200 live copies: copies only read go first, the one used longest ago first; a copy holding changes is never
+discarded to make room, so when every copy holds changes a new visitor gets 503 and the page says, in English and
+Spanish, that the demo is full and to try again in a few minutes. A copy holds at most 50 MB, its database file and
+anything else in its folder: SQLite's own page limit refuses a write past it, and a change to a copy already there is
+refused, both with 507 and a message naming the limit (the agent's engineering choices of 2026-12-28, reversible at
+`IDLE_SECONDS`, `READ_ONLY_IDLE_SECONDS`, `MAX_VISITORS` and `MAX_COPY_BYTES` there). A visitor whose copy was
+discarded starts again in a fresh one, and the page says so when that copy held changes; calls sent at once with the
+cookie of a copy this server discarded (the page sends some together) share one fresh copy for a few seconds, and a
+cookie the server never made is never shared that way. When the server stops, the temporary folder goes with every copy in
+it; a server killed outright leaves it to the system's own clean-up of temporary files. Video upload, the AI draft, team
+mode, signing in and the account routes are refused there; parts maps are marked by hand, and their pictures live and
+die with the visitor's copy. Every screen says "Public demo: nothing is kept. Run and export as many times as you like."
+and that what a visitor loads or types goes to the demo's server, where other visitors don't see it.
+In demo mode the app answers any name and any client address, since a hosted demo has a public name; a change sent from
+another site or origin is still refused (`backend/app/gate.py`). Behind a proxy it reads `X-Forwarded-Proto` for the
+cookie's Secure flag, and for nothing else.
+
+To host it, install the backend's own requirements and the page's, build the page, and start the backend in demo mode
+on the address and port the host gives (on many hosts `0.0.0.0` and the port in a `PORT` variable; use what yours
+names), with https in front, in one worker process (`--workers 1`): the visitors' copies live in the server process,
+so a host that sets `WEB_CONCURRENCY`, or more workers, would split each visitor's calls between processes that hold
+different copies:
+
+```bash
+cd backend
+uv venv .venv
+uv pip install --python .venv/bin/python --require-hashes -r requirements.txt
+cd ../frontend
+npm ci
+npm run build
+cd ../backend
+SEQUENCE_BUILDER_DEMO=1 .venv/bin/python -m uvicorn --factory app.main:create_app --host 0.0.0.0 --port "$PORT" --workers 1
+```
 
 ## Changing the format
 
@@ -317,7 +359,7 @@ El "Despiece" convierte una muestra sobre la mesa en pasos en borrador (SPEC S5)
 
 El "Revelado de anatomía" convierte imágenes de un producto o páginas de su ficha técnica, sin muestra, en pasos en borrador (SPEC S6), en `backend/app/anatomy.py`, desde la vista de una versión (los pasos de sus partes se suman a la siguiente versión) o desde la pantalla de productos ("Revelado de anatomía de un producto nuevo", la versión 1 de un producto nuevo). El planificador sube imágenes PNG o JPEG, revisadas por sus primeros bytes; la página primero reduce una imagen de más de 1600 px por lado, o por encima del límite, a 1600 px en su lado más largo como JPEG de calidad 0,7, la de las imágenes fijas (`PICTURE_SIDE` en `frontend/src/lib/anatomy.ts`), y el backend toma hasta 2 MB por imagen y hasta 20 por mapa (límites puestos en esta pieza, reversibles en `MAX_PICTURE_BYTES` y `MAX_PICTURES`); un PDF se rechaza nombrándolo, pues dibujar un recuadro sobre una página necesita un renderizador de páginas que la aplicación no tiene, así que una página entra guardada como imagen. Sobre una imagen el planificador arrastra un recuadro por cada parte (o marca la imagen completa), la nombra (dos partes de un mapa no pueden compartir nombre, comparado sin espacios en los extremos y sin distinguir mayúsculas) y elige su fase y los pasos de biblioteca que lleva: pasos de la biblioteca inicial más reciente y códigos de la biblioteca más reciente cargada de cada sistema con códigos (una biblioteca BasicMOST lista modelos de secuencia, no pasos, así que no ofrece ninguno). Los minutos básicos de un paso inicial se calculan desde su SMV como lo hace "Agregar de la biblioteca inicial"; los de un código, con su sistema, por la función por la que pasan los códigos de un paso. Guardar agrega un paso en borrador por cada paso elegido, con la etiqueta estimado, en la fase de la parte, por pieza, sin predecesores, numerado después del último paso de la versión: uno inicial como lo agrega "Agregar de la biblioteca inicial", uno de biblioteca como paso de su sistema con ese único código, de tipo manual (decisión del agente, reversible en `anatomy.draft_steps`); las notas de cada paso nombran su parte y su estudio o biblioteca. El mapa (sus imágenes, el recuadro y el nombre de cada parte y los op_id de sus pasos) queda entonces fijo con la versión, en la base de datos, nunca en una carpeta que la aplicación sirva. Un "Despiece" posterior de esa versión, o de una basada en ella, puede nombrar en cada costura la parte que corrige: al guardarlo, los pasos estimados de esa parte que sigan en la versión se reemplazan por los pasos derivados de la costura (un paso que nombraba a uno de ellos como predecesor nombra a los nuevos), y el mapa registra qué despiece corrigió qué parte y en qué versión. Un mapa abierto puede descartarse con sus imágenes. La demostración pública marca las partes a mano como cualquier instalación (SPEC S6, D8); ahí solo el borrador con IA está desactivado.
 
-El borrador con IA (SPEC D8) está desactivado por defecto. Solo corre cuando un PowerUser o un Admin lo activó en "Configuración", en la pantalla de productos, el mapa de partes mostró su aviso y el usuario lo confirmó (se registra con su hora y se borra al desactivarlo), la instalación no es la demostración pública y el ejecutable `claude` de Claude Code se encuentra en el PATH. Antes de cada borrador corre `claude auth status --json`, una lectura de la sesión guardada de la CLI, y se niega nombrando la causa salvo que esa sesión cobre una suscripción de Claude: sesión iniciada, `authMethod` `claude.ai` u `oauth_token`, `apiProvider` `firstParty`, sin `apiKeySource` y, con `claude.ai`, un `subscriptionType` (`anatomy.subscription_refusal`, el único lugar donde se escriben estas revisiones). Luego corre esa CLI una vez, en modo de impresión con salida JSON, con `--setting-sources ""` para que no se cargue ningún `settings.json` de usuario, proyecto o local (su bloque `env` o un `apiKeyHelper` podrían pasar la CLI a cobro por API), solo con la herramienta Read, permitida solo dentro de la carpeta temporal por su ruta resuelta, sin servidores MCP y con un límite de 300 segundos (puesto en esta pieza, en `AI_TIMEOUT_SECONDS`; sus opciones están en `cli_command`), en una carpeta temporal nueva con copias de las imágenes del mapa y nada más. Pasado el límite, la CLI se detiene con todos los procesos que inició (su grupo de procesos o, en Windows, `taskkill /T /F`). Su entorno pasa solo las variables que nombra `CHILD_ENV` y nunca `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_USE_BEDROCK`, `CLAUDE_CODE_USE_VERTEX` ni ninguna variable `ANTHROPIC_*` o `AWS_*`. La instrucción lista los id y nombres de los pasos que una parte puede llevar y pide partes, cada una con nombre, imagen, recuadro e id de pasos de esa lista; la respuesta se lee de forma estricta, y un id que no está en la lista, un recuadro mal formado o un campo no pedido se rechaza nombrándolo. Las partes del borrador vuelven a la página, marcadas como del borrador con IA, para que el usuario las revise, edite y guarde: el borrador no guarda nada por sí solo, y un paso guardado a partir de él dice en sus notas que su parte vino de un borrador con IA que el usuario revisó. Adónde van los datos: nada sale de la máquina por defecto; el borrador con IA, una vez activado y confirmado su aviso, envía las imágenes del mapa y su instrucción a Anthropic mediante la CLI de Claude Code, y solo con una sesión de suscripción de Claude: la propia revisión de sesión de la CLI debe informarla antes de enviar nada, el borrador no carga ningún `settings.json` y su entorno no lleva clave de API ni variable de otro proveedor, así que no agrega cobro por API. La demostración pública nunca llama a la IA (`SEQUENCE_BUILDER_DEMO=1` desactiva el interruptor, el borrador con IA y la carga de videos); ahí los mapas de partes se marcan a mano y sus imágenes se quedan en la máquina de la demostración.
+El borrador con IA (SPEC D8) está desactivado por defecto. Solo corre cuando un PowerUser o un Admin lo activó en "Configuración", en la pantalla de productos, el mapa de partes mostró su aviso y el usuario lo confirmó (se registra con su hora y se borra al desactivarlo), la instalación no es la demostración pública y el ejecutable `claude` de Claude Code se encuentra en el PATH. Antes de cada borrador corre `claude auth status --json`, una lectura de la sesión guardada de la CLI, y se niega nombrando la causa salvo que esa sesión cobre una suscripción de Claude: sesión iniciada, `authMethod` `claude.ai` u `oauth_token`, `apiProvider` `firstParty`, sin `apiKeySource` y, con `claude.ai`, un `subscriptionType` (`anatomy.subscription_refusal`, el único lugar donde se escriben estas revisiones). Luego corre esa CLI una vez, en modo de impresión con salida JSON, con `--setting-sources ""` para que no se cargue ningún `settings.json` de usuario, proyecto o local (su bloque `env` o un `apiKeyHelper` podrían pasar la CLI a cobro por API), solo con la herramienta Read, permitida solo dentro de la carpeta temporal por su ruta resuelta, sin servidores MCP y con un límite de 300 segundos (puesto en esta pieza, en `AI_TIMEOUT_SECONDS`; sus opciones están en `cli_command`), en una carpeta temporal nueva con copias de las imágenes del mapa y nada más. Pasado el límite, la CLI se detiene con todos los procesos que inició (su grupo de procesos o, en Windows, `taskkill /T /F`). Su entorno pasa solo las variables que nombra `CHILD_ENV` y nunca `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_USE_BEDROCK`, `CLAUDE_CODE_USE_VERTEX` ni ninguna variable `ANTHROPIC_*` o `AWS_*`. La instrucción lista los id y nombres de los pasos que una parte puede llevar y pide partes, cada una con nombre, imagen, recuadro e id de pasos de esa lista; la respuesta se lee de forma estricta, y un id que no está en la lista, un recuadro mal formado o un campo no pedido se rechaza nombrándolo. Las partes del borrador vuelven a la página, marcadas como del borrador con IA, para que el usuario las revise, edite y guarde: el borrador no guarda nada por sí solo, y un paso guardado a partir de él dice en sus notas que su parte vino de un borrador con IA que el usuario revisó. Adónde van los datos: nada sale de la máquina por defecto (la demostración pública es la excepción por diseño, pues corre en un servidor y lo que un visitante cargue o escriba se envía a ese servidor); el borrador con IA, una vez activado y confirmado su aviso, envía las imágenes del mapa y su instrucción a Anthropic mediante la CLI de Claude Code, y solo con una sesión de suscripción de Claude: la propia revisión de sesión de la CLI debe informarla antes de enviar nada, el borrador no carga ningún `settings.json` y su entorno no lleva clave de API ni variable de otro proveedor, así que no agrega cobro por API. La demostración pública nunca llama a la IA (`SEQUENCE_BUILDER_DEMO=1` desactiva el interruptor, el borrador con IA y la carga de videos); ahí los mapas de partes se marcan a mano y sus imágenes se quedan en la copia propia del visitante, en la máquina de la demostración, y se descartan con ella.
 
 El modo de equipo y los roles (SPEC AC7) están en `backend/app/access.py` y `backend/app/accounts.py`. En modo
 individual, el predeterminado, la aplicación corre en la máquina de su usuario sin inicio de sesión, y ese único usuario
@@ -356,8 +398,51 @@ Host que envió el navegador y envía `X-Forwarded-Proto` y `X-Forwarded-For`, q
 La aplicación no incluye un proxy. La página oculta lo que un rol no puede usar, y el backend lo rechaza de
 todos modos. El puesto de ingeniero, desactivado por omisión y a cargo del Admin, solo nombra al ingeniero junto al
 supervisor como responsable de un estudio Self-doc (SPEC S4); no cambia ningún permiso. La demostración pública se
-queda en modo individual. Las cuentas y las sesiones se quedan en la base de datos local: nada de ellas sale de la
+queda en modo individual y rechaza el inicio de sesión y todas las rutas de cuentas. Las cuentas y las sesiones se quedan en la base de datos local: nada de ellas sale de la
 máquina.
+La demostración pública (SPEC D1, `backend/app/demo.py`): `SEQUENCE_BUILDER_DEMO=1` pone su modo. No se guarda nada:
+la aplicación no abre ninguna base de datos compartida (no lee `SEQUENCE_BUILDER_DB`), y cada visitante trabaja en una
+copia privada, un archivo SQLite propio en una carpeta temporal fuera de toda carpeta que la aplicación sirve, creada en
+su primera llamada con las dos secuencias de muestra cargadas y liberadas, y nombrada por una cookie aleatoria
+(HttpOnly, SameSite=Strict, Secure con https). Lo que un visitante guarda, libera, exporta o mapea está en esa copia y
+en la de ningún otro visitante. Una copia sin uso durante 30 minutos se descarta, y una que solo se ha leído (sin
+ningún cambio aceptado) tras 2 minutos sin uso. Una copia nueva necesita lugar bajo 200 copias vivas: primero se van
+las que solo se han leído, la usada hace más tiempo primero; una copia con cambios nunca se descarta para hacer lugar,
+así que cuando todas tienen cambios un visitante nuevo recibe 503 y la página dice, en inglés y en español, que la
+demostración está llena y que lo intente de nuevo en unos minutos. Una copia guarda como máximo 50 MB, su archivo de
+base de datos y todo lo demás en su carpeta: el propio límite de páginas de SQLite rechaza una escritura que lo pase, y
+un cambio a una copia que ya llegó se rechaza, ambos con 507 y un mensaje que nombra el límite (decisiones de ingeniería
+del agente del 2026-12-28, reversibles en `IDLE_SECONDS`, `READ_ONLY_IDLE_SECONDS`, `MAX_VISITORS` y
+`MAX_COPY_BYTES`). Un visitante cuya copia se descartó empieza de nuevo en una copia nueva, y la página se lo dice
+cuando esa copia tenía cambios; las llamadas enviadas a la vez con la cookie de una copia que este servidor descartó (la
+página envía algunas juntas) comparten una sola copia nueva durante unos segundos, y una cookie que el servidor nunca
+creó nunca se comparte así. Al detenerse el servidor, la carpeta temporal se va con todas sus copias; un servidor terminado a la
+fuerza la deja a la limpieza de archivos temporales del propio sistema. Ahí se rechazan la carga de videos, el
+borrador con IA, el modo de equipo, el inicio de sesión y las rutas de cuentas; los mapas de partes se marcan a mano, y
+sus imágenes viven y se van con la copia del visitante. Cada pantalla dice "Demostración pública: no se guarda nada.
+Calcule y exporte cuantas veces quiera." y que lo que un visitante cargue o escriba se envía al servidor de la
+demostración, donde otros visitantes no lo ven. En este modo la aplicación responde a cualquier nombre y a cualquier dirección
+de cliente, pues una demostración alojada tiene un nombre público; un cambio enviado desde otro sitio u otro origen se
+sigue rechazando (`backend/app/gate.py`). Detrás de un proxy lee `X-Forwarded-Proto` para la marca Secure de la cookie,
+y para nada más.
+
+Para alojarla, instale los requisitos propios del backend y los de la página, construya la página e inicie el backend
+en modo de demostración en la dirección y el puerto que da el servicio de alojamiento (en muchos, `0.0.0.0` y el
+puerto de una variable `PORT`; use lo que nombre el suyo), con https delante, en un solo proceso de trabajo
+(`--workers 1`): las copias de los visitantes viven en el proceso del servidor, así que un servicio que fije
+`WEB_CONCURRENCY`, o más procesos, repartiría las llamadas de cada visitante entre procesos con copias distintas:
+
+```bash
+cd backend
+uv venv .venv
+uv pip install --python .venv/bin/python --require-hashes -r requirements.txt
+cd ../frontend
+npm ci
+npm run build
+cd ../backend
+SEQUENCE_BUILDER_DEMO=1 .venv/bin/python -m uvicorn --factory app.main:create_app --host 0.0.0.0 --port "$PORT" --workers 1
+```
+
 Qué hará y cómo se revisa está en [`SPEC.md`](SPEC.md) (en inglés).
 
 - `format/sequence-v1.schema.json`: el formato, como JSON Schema.

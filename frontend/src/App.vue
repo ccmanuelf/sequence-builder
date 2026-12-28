@@ -3,6 +3,7 @@ import { IconBook, IconDoorEnter, IconLogout } from '@tabler/icons-vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppShell from '@/components/shared/AppShell.vue'
+import DemoNotice from '@/components/shared/DemoNotice.vue'
 import FrontDoor from '@/screens/FrontDoor.vue'
 import ProductList from '@/screens/ProductList.vue'
 import { api, SIGNED_OUT } from '@/lib/api'
@@ -99,6 +100,7 @@ async function signOut() {
         <IconBook class="ic @max-[700px]:hidden" aria-hidden="true" />{{ t('guide.button') }}
       </button>
     </template>
+    <DemoNotice />
     <UserGuide v-if="guideOpen" @close="closeGuide" />
     <div v-if="read" v-show="!guideOpen">
       <SignIn v-if="signInNeeded" />
