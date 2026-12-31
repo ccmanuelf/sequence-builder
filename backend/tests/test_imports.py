@@ -1,6 +1,6 @@
 """Calculator imports and the material list (SPEC S7), through the real wiring: HTTP to the API, the API to SQLite.
 
-The three hand-off files in tests/fixtures/handoff/ are the calculators' own examples, copied byte for byte from their
+The hand-off files in tests/fixtures/handoff/ are the calculators' own examples, copied byte for byte from their
 public repositories (tests/fixtures/handoff/SOURCES.txt). Each lands as the build plan says: embroidery as an
 embroidery step and its material lines, thread consumption in the material list, the panel harness as the steps of a
 harness sequence. An import saves the next version; a step's imported minutes are read-only, also to the API; a file
@@ -22,6 +22,9 @@ FIXTURES = Path(__file__).resolve().parent / "fixtures" / "handoff"
 EMBROIDERY = (FIXTURES / "embroidery-calculator.json").read_text(encoding="utf-8")
 THREAD = (FIXTURES / "thread-consumption-calculator.json").read_text(encoding="utf-8")
 HARNESS = (FIXTURES / "panel-harness-calculator.json").read_text(encoding="utf-8")
+# The same example run written as hand-off format 2, with the calculator's capacity answer (its docs/CONVENTIONS.md,
+# section 6).
+HARNESS_2 = (FIXTURES / "panel-harness-calculator-format-2.json").read_text(encoding="utf-8")
 
 
 def send(server: tuple[str, int], method: str, path: str, body: object = None,
@@ -133,7 +136,9 @@ def test_a_thread_file_for_the_whole_order_is_divided_by_its_pieces(server: tupl
     (lambda d: d.update(cost_per_piece=2), "cost_per_piece: a hand-off file carries minutes and quantities only"),
     (lambda d: d["order"].update(unitPrice=3), "order.unitPrice: a hand-off file carries minutes and quantities only"),
     (lambda d: d.update(calculator="cutting-room"), "calculator cutting-room: not a calculator this app reads"),
-    (lambda d: d.update(format_version=2), "format_version 2: newer than the hand-off format this app reads (1)"),
+    (lambda d: d.update(format_version=3), "format_version 3: newer than the hand-off format this app reads (2)"),
+    (lambda d: d.update(format_version=0), "format_version 0: this app reads hand-off formats 1 and 2 only"),
+    (lambda d: d.update(capacity={}), "file: capacity is not a field this app reads"),
     (lambda d: d.update(conventions_version="2.0"), "conventions_version 2.0: newer than the conventions note"),
     (lambda d: d["work_lines"][0].update(minutes_per_unit=None), "work line 1 (Embroider): minutes_per_unit is blank"),
     (lambda d: d["work_lines"][1].update(source="guessed"), "work line 2 (Tend heads): source guessed is not one of"),
@@ -164,6 +169,64 @@ def test_a_file_that_is_not_json_is_refused(server: tuple[str, int]) -> None:
     status, body = preview(server, b"not json")
     assert status == 422
     assert body["errors"][0].startswith("file: not valid JSON")
+
+
+# ------------------------------------------------------------------------------------------------ hand-off format 2
+
+def test_a_format_2_file_reads_as_its_format_1_equivalent(server: tuple[str, int]) -> None:
+    # The harness calculator's example run, written as format 1 (commit 18dd704) and as format 2 (commit 4b40366): the
+    # work and material lines are the same, so they read the same; the capacity block is not used.
+    assert json.loads(HARNESS)["work_lines"] == json.loads(HARNESS_2)["work_lines"]
+    assert "capacity" in json.loads(HARNESS_2)
+    status, one = preview(server, HARNESS)
+    assert status == 200
+    status, two = preview(server, HARNESS_2)
+    assert status == 200
+    assert two["calculator"] == {"name": "panel-harness-calculator", "version": "1.1.0"}
+    assert (two["work_lines"], two["material_lines"], two["order"]) == (
+        one["work_lines"], one["material_lines"], one["order"])
+    assert "capacity" not in two
+
+
+def test_a_format_2_file_lands_with_the_same_steps_and_minutes(server: tuple[str, int]) -> None:
+    landed = []
+    for key, file in (("harness-format-1", HARNESS), ("harness-format-2", HARNESS_2)):
+        first = new_product(server, key)
+        read = json.loads(file)
+        work = [{"line": n, "new": {"kind": "manual"}} for n in range(1, len(read["work_lines"]) + 1)]
+        materials = [{"line": n, "step": None} for n in range(1, len(read["material_lines"]) + 1)]
+        status, saved = do_import(server, first, file, work, materials)
+        assert status == 201
+        status, answer = send(server, "GET", f"/api/products/{key}/versions/2/minutes")
+        assert status == 200
+        landed.append((
+            [(op["op_id"], op["operation"], op["phase"], op["source"], op["basic_time_min"])
+             for op in saved["operations"]],
+            [(m["item"], m["unit"], m["quantity_per_piece"]) for m in saved["materials"]],
+            [(step["op_id"], step["basic_min"], step["allowed_min"]) for step in answer["steps"]]))
+    assert landed[0] == landed[1]
+    assert len(landed[1][0]) == 30 and landed[1][2][1] == ("S20", "0.9", "1.035")
+
+
+def test_a_format_2_file_without_its_capacity_block_is_read(server: tuple[str, int]) -> None:
+    status, read = preview(server, changed(HARNESS_2, lambda d: d.pop("capacity")))
+    assert status == 200
+    assert len(read["work_lines"]) == 29
+
+
+@pytest.mark.parametrize("change, message", [
+    (lambda d: d.update(capacity=[1, 2]), "capacity: must be an object"),
+    (lambda d: d.update(capacity="29.8 panels a week"), "capacity: must be an object"),
+    (lambda d: d["capacity"].update(hourly_rate=18), "capacity.hourly_rate: a hand-off file carries minutes and "
+                                                     "quantities only, never a rate or a cost"),
+    (lambda d: d["capacity"]["areas"][0].update(costPerUnit=2), "capacity.areas.0.costPerUnit: a hand-off file carries"),
+    (lambda d: d.update(format_version=3), "format_version 3: newer than the hand-off format this app reads (2)"),
+])
+def test_a_format_2_file_this_app_cannot_read_is_refused_by_name(server: tuple[str, int], change,
+                                                                  message: str) -> None:
+    status, body = preview(server, changed(HARNESS_2, change))
+    assert status == 422
+    assert any(message in error for error in body["errors"]), body
 
 
 # ------------------------------------------------------------------------------------------------ landing
@@ -382,10 +445,10 @@ def test_a_placement_the_file_does_not_fit_is_refused_by_name(server: tuple[str,
 
 def test_an_import_with_a_refused_file_saves_nothing(server: tuple[str, int]) -> None:
     first = new_product(server, "refused-import-tee")
-    status, body = do_import(server, first, changed(EMBROIDERY, lambda d: d.update(format_version=2)),
+    status, body = do_import(server, first, changed(EMBROIDERY, lambda d: d.update(format_version=3)),
                              EMBROIDERY_WORK, EMBROIDERY_MATERIALS)
     assert status == 422
-    assert body["errors"] == ["format_version 2: newer than the hand-off format this app reads (1); update the "
+    assert body["errors"] == ["format_version 3: newer than the hand-off format this app reads (2); update the "
                               "Sequence builder"]
 
 

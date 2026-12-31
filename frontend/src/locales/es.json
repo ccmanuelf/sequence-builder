@@ -423,9 +423,10 @@
       },
       "imports": {
         "title": "Importaciones de calculadoras",
-        "p1": "\"Importar de una calculadora\", en \"Editar pasos\", lee el archivo de traspaso de las calculadoras de bordado, consumo de hilo o arneses de tablero. El archivo no nombra producto, y usted elige dónde queda cada línea: paso nuevo, minutos nuevos para un paso de esa calculadora, material en un paso o ninguno, o \"No se importa\", que la nota de la versión nombra.",
-        "p2": "Los minutos importados son de solo lectura. Una corrida nueva guarda la siguiente versión; sus materiales reemplazan los anteriores de esa calculadora donde quedan. Quitar un paso quita sus materiales.",
-        "p3": "Los minutos de bordado quedan como básicos; los de arneses incluyen su tolerancia y quedan como permitidos; hilo da libras o gramos. Los materiales por orden se dividen entre sus piezas; conos, hojas y bobinas, redondeados al alza para la orden, resultan altos por pieza. Se rechaza, nombrando la causa, un archivo con tarifa o costo, de otra calculadora o de formato posterior.",
+        "p1": "\"Importar de una calculadora\", en \"Editar pasos\", lee el archivo de traspaso de las calculadoras de bordado, consumo de hilo o arneses de tablero. Usted elige dónde queda cada línea: paso nuevo, minutos nuevos para un paso de esa calculadora, material en un paso o ninguno, o \"No se importa\", que la nota de la versión nombra.",
+        "p2": "Los minutos importados son de solo lectura. Una corrida nueva guarda la siguiente versión y reemplaza los materiales de esa calculadora donde quedan; quitar un paso quita los suyos.",
+        "p3": "Los minutos de bordado quedan como básicos; los de arneses, con su tolerancia incluida, como permitidos; hilo da libras o gramos. Los materiales por orden se dividen entre sus piezas, así que conos, hojas y bobinas, redondeados al alza, resultan altos por pieza. Se rechaza, nombrando la causa, un archivo con tarifa o costo, de otra calculadora o de formato posterior.",
+        "p4": "Las calculadoras son opcionales; el Sequence builder hace sus propios cálculos sin ellas. Una vez importado un archivo, rige la matemática del Sequence builder, que puede dar un resultado distinto al de la calculadora, porque puede considerar variables que la calculadora no contempla. Eso no quiere decir que la calculadora esté mal.",
         "example": "Ejemplo: el archivo de ejemplo de la calculadora de bordado da 3,214339782655515 lb de hilo de bobina para una orden de 1500 piezas. Cantidad por pieza = ((3,214339782655515) ÷ (1500)) = 0,00214289318843701 lb."
       },
       "selfDoc": {

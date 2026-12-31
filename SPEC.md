@@ -62,6 +62,16 @@ the same map.
 Given a hand-off file from the embroidery, thread or harness calculator, when the Creator picks the sequence and step
 it belongs to, then its minutes or material lines land read-only, tagged with the calculator and its version (【M】
 Dec 25).
+Update, Dec 31, 2026 (【M】): the calculators are optional, and the Sequence builder runs its own calculations without
+them: *"if there is data from the calculators that can be pulled, then fine but if not then the app should be able to
+run its corresponding calculations on its own."* Once a calculator's file is imported, the Sequence builder's math takes
+precedence for every new calculation, which may differ from the calculator's: *"once the data from the calculators is
+imported or pulled into the CORE apps, then the CORE apps take priority and precedence. Meaning that any new calculation
+made from that point on will follow the math and calculations from the CORE app even if that represents a difference
+from the calculator app. ... there might be cases where the CORE app may have access to additional variables, cases or
+scenarios not contemplated originally on the Calculators and therefore is possible to have different results from the
+CORE app when compared directly with the calculator. That doesn't make the calculator as incorrect or defective, and
+must be clear on that."*
 
 ### S8 — Errors
 A predecessor loop, an unknown predecessor, a blank or null number, a repeated `op_id`, or a file from a newer format
