@@ -423,9 +423,10 @@
       },
       "imports": {
         "title": "Imports from the calculators",
-        "p1": "\"Import from a calculator\", under \"Edit steps\", reads a hand-off file saved by the embroidery, thread consumption or panel harness calculator. The file names no product, so you pick where each line lands: a new step, new minutes for a step imported from the same calculator, a material line on a step or on none, or \"Not imported\", which the version's note names.",
-        "p2": "Imported minutes are read-only. A new run saves the next version; its material lines replace that calculator's earlier ones where they land. Removing a step removes its material lines.",
-        "p3": "Embroidery's minutes land as basic minutes; the panel harness's hold its allowance and land as allowed minutes. Thread consumption gives pounds or grams. Whole-order material lines are divided by the pieces; cones, sheets and bobbins, rounded up for the order, read high per piece. A file with a rate or cost, from another calculator or in a newer format is refused by name.",
+        "p1": "\"Import from a calculator\", under \"Edit steps\", reads the hand-off file of the embroidery, thread consumption or panel harness calculator. You pick each line's place: a new step, new minutes for that calculator's step, material on a step or none, or \"Not imported\", noted in the version.",
+        "p2": "Imported minutes are read-only. A new run saves the next version, replacing that calculator's material where it lands; removing a step removes its own.",
+        "p3": "Embroidery minutes land as basic, panel harness ones as allowed (allowance included); thread gives pounds or grams. Whole-order material is divided by pieces, so rounded-up cones, sheets and bobbins read high per piece. Files with rates or costs, from other calculators or newer formats are refused by name.",
+        "p4": "Calculators are optional; the Sequence builder does its own calculations without them. After an import its math governs and may differ, because it can draw on variables the calculator does not have; the calculator is not wrong.",
         "example": "Example: the embroidery calculator's example file gives 3.214339782655515 lb of bobbin thread for an order of 1500 pieces. Quantity per piece = ((3.214339782655515) ÷ (1500)) = 0.00214289318843701 lb."
       },
       "selfDoc": {

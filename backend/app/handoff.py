@@ -4,7 +4,9 @@ Each calculator writes one JSON hand-off file per saved run (its exporter: embro
 panel-harness-calculator in backend/app/exports.py, `handoff`; thread-consumption-calculator in backend/app/exports.py,
 `to_handoff`). The file names no product, so the person importing it picks where each line lands. The file carries
 minutes and quantities only: one with a rate or cost key anywhere is refused, as is one from a calculator this app
-does not read or with a newer hand-off format version, each by name.
+does not read or with a newer hand-off format version, each by name. Formats 1 and 2 are read; format 2 adds one
+optional block, `capacity`, the calculator's own capacity answer (its docs/CONVENTIONS.md, section 6). The block is
+accepted and not used: this app takes step minutes and material lines, and capacity belongs to ALB-SAM.
 
 One reader per calculator, reading the file as that calculator writes it:
 
@@ -34,7 +36,11 @@ from typing import Any
 from app import allowances, gsd
 from app.sequence_file import MAX_FILE_BYTES, SCHEMA_PATH
 
-FORMAT_VERSION = 1
+# The newest hand-off format this app reads, and every format it reads. Format 2 is format 1 with the optional block
+# CAPACITY; nothing else in the file changed.
+FORMAT_VERSION = 2
+FORMAT_VERSIONS = (1, 2)
+CAPACITY = "capacity"
 CONVENTIONS_MAJOR = "1"
 EMBROIDERY = "embroidery-calculator"
 THREAD = "thread-consumption-calculator"
@@ -260,8 +266,9 @@ def read_handoff(raw: bytes | str) -> dict[str, Any]:
     if version > FORMAT_VERSION:
         raise HandoffError([f"format_version {version}: newer than the hand-off format this app reads "
                             f"({FORMAT_VERSION}); update the Sequence builder"])
-    if version != FORMAT_VERSION:
-        raise HandoffError([f"format_version {version}: this app reads hand-off format {FORMAT_VERSION} only"])
+    if version not in FORMAT_VERSIONS:
+        raise HandoffError([f"format_version {version}: this app reads hand-off formats "
+                            f"{' and '.join(str(v) for v in FORMAT_VERSIONS)} only"])
     conventions = data.get("conventions_version")
     if not isinstance(conventions, str) or not re.fullmatch(r"\d+\.\d+", conventions):
         raise HandoffError([f"conventions_version {show(conventions)}: must read as a version such as 1.3"])
@@ -270,7 +277,10 @@ def read_handoff(raw: bytes | str) -> dict[str, Any]:
                             f"reads ({CONVENTIONS_MAJOR}.x)"])
 
     c = _Checks()
-    c.fields(data, ENVELOPE, "file")
+    # Format 2 may carry the capacity block (an object), read and not used; in format 1 it is not a field.
+    c.fields(data, ENVELOPE, "file", optional=(CAPACITY,) if version >= 2 else ())
+    if CAPACITY in data and version >= 2 and not isinstance(data[CAPACITY], dict):
+        c.errors.append(f"{CAPACITY}: must be an object")
     app_version = c.text(data, "app_version", "file")
     purpose = data.get("purpose")
     if purpose not in ("bom", "crp"):

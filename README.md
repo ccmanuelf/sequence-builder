@@ -57,7 +57,12 @@ its material lines replace that calculator's earlier ones on the steps it lands 
 lines on no step. Removing a step removes its material lines. Material lines given for a whole order are divided by its
 pieces; the embroidery calculator's cones, sheets and bobbins are rounded up for the order, so they read high per
 piece. A file with a rate
-or cost key, from another calculator or of a newer hand-off format version is refused by name.
+or cost key, from another calculator or of a newer hand-off format version is refused by name. The reader takes hand-off
+formats 1 and 2; format 2 adds the calculator's own capacity answer (`capacity`), which is checked (an object, with no
+rate or cost) and not used here, since capacity belongs to ALB-SAM. The calculators are optional add-ons: the Sequence
+builder does its own calculations without them. Once a calculator's file is imported, the Sequence builder's own math
+governs any new calculation, and its figures may differ from the calculator's, because it can draw on variables, cases
+and scenarios the calculator does not have; that does not mean the calculator is wrong.
 With no released product, the front door offers the two sample t-shirts of SPEC D4, loaded in one tap, in
 `backend/app/samples.py`: each study's steps from the starter library's first version, in the study's order, timed by
 estimate as "Add from starter library" adds them, each keeping the study's SMV as its allowed minutes at the default
@@ -343,7 +348,13 @@ paso solo cuando trae líneas sin paso. Quitar un paso quita sus líneas de mate
 para toda una orden se dividen entre sus piezas; los conos, hojas y bobinas de bordado se redondean hacia arriba para
 la orden, así que por pieza resultan altos. Un
 archivo con una clave de tarifa o costo, de otra calculadora o de una versión más nueva del formato de traspaso se
-rechaza, nombrando la causa. Sin ningún producto liberado, la pantalla de inicio ofrece las dos camisetas de muestra de
+rechaza, nombrando la causa. El lector acepta los formatos de traspaso 1 y 2; el formato 2 agrega la respuesta de
+capacidad de la propia calculadora (`capacity`), que se revisa (un objeto, sin tarifa ni costo) y aquí no se usa, porque
+la capacidad le corresponde a ALB-SAM. Las calculadoras son complementos opcionales: el Sequence builder hace sus
+propios cálculos sin ellas. Una vez importado el archivo de una calculadora, la matemática propia del Sequence builder
+rige cualquier cálculo nuevo, y sus cifras pueden diferir de las de la calculadora porque puede considerar variables,
+casos y escenarios que la calculadora no contempla; eso no quiere decir que la calculadora esté mal. Sin ningún producto
+liberado, la pantalla de inicio ofrece las dos camisetas de muestra de
 SPEC D4, que se cargan con un toque (`backend/app/samples.py`): los pasos de cada estudio, tomados de la primera versión
 de la biblioteca inicial, medidos por estimación, cada uno con el SMV del estudio como sus minutos permitidos con las
 tolerancias por defecto, guardados como versión 1, liberada; sus minutos permitidos por pieza son 6,8400025 y
