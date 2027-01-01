@@ -319,7 +319,7 @@
       "frontDoor": {
         "title": "The front door",
         "p1": "The app opens on the front door, for reading a product on the floor. Pick a product: only released versions are offered, each product at its newest released version. The card shows its allowed minutes per piece. Under it are the steps in order with their allowed minutes, and the three slowest steps per piece are marked; a tie at the third marks every step in it. Steps per bundle are listed but left out of the total. \"See the math\" shows how each figure is worked out.",
-        "p2": "With no released product, \"Load the sample t-shirts\" saves both public sample studies as released products: each study's steps from the starter library, timed by estimate, with its SMV as allowed minutes at the default allowances. \"Products and step editor\" opens the other screens; \"Front door\" comes back.",
+        "p2": "With no released product, \"Load the sample t-shirts\" saves both public sample studies as released products: each study's steps from the starter library, timed by estimate, with its SMV as allowed minutes at the default allowances. Step links estimate standard build order; the studies give order and SMV only. \"Products and step editor\" opens the other screens; \"Front door\" comes back.",
         "example": "Example: the basic t-shirt sample, from Rahman, Baten, Hoque and Mahmud (2023), shows 6.8400025 allowed minutes per piece, 6.840 to 3 places, the study's total. Its slowest steps are steps 70, 110 and 120."
       },
       "versions": {

@@ -319,7 +319,7 @@
       "frontDoor": {
         "title": "La pantalla de inicio",
         "p1": "La aplicación abre en la pantalla de inicio, para consultar un producto en piso. Elija un producto: solo se ofrecen versiones liberadas, cada producto en su versión liberada más nueva. La tarjeta muestra sus minutos permitidos por pieza. Debajo están los pasos en orden con sus minutos permitidos, y se marcan los tres pasos más lentos por pieza; un empate en el tercero marca todos los empatados. Los pasos por bulto se listan pero quedan fuera del total. \"Ver el cálculo\" muestra cómo se calcula cada cifra.",
-        "p2": "Sin ningún producto liberado, \"Cargar las camisetas de muestra\" guarda los dos estudios públicos de muestra como productos liberados: los pasos de cada estudio tomados de la biblioteca inicial, medidos por estimación, con su SMV como minutos permitidos con las tolerancias por defecto. \"Productos y editor de pasos\" abre las otras pantallas; \"Inicio\" regresa.",
+        "p2": "Sin ningún producto liberado, \"Cargar las camisetas de muestra\" guarda los dos estudios públicos de muestra como productos liberados: los pasos de cada estudio tomados de la biblioteca inicial, medidos por estimación, con su SMV como minutos permitidos con las tolerancias por defecto. Los enlaces entre pasos estiman el orden estándar de confección; los estudios dan solo el orden y el SMV. \"Productos y editor de pasos\" abre las otras pantallas; \"Inicio\" regresa.",
         "example": "Ejemplo: la camiseta básica de muestra, de Rahman, Baten, Hoque y Mahmud (2023), muestra 6,8400025 minutos permitidos por pieza, 6,840 a 3 decimales, el total del estudio. Sus pasos más lentos son los pasos 70, 110 y 120."
       },
       "versions": {

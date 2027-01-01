@@ -13,7 +13,7 @@ import http.client
 import json
 from decimal import ROUND_HALF_UP, Decimal
 
-from app import builtin_lists, samples
+from app import builtin_lists, samples, sequence_file
 
 
 def call(server: tuple[str, int], method: str, path: str, body: object = None) -> tuple[int, object]:
@@ -96,6 +96,43 @@ def test_loading_the_samples_again_changes_nothing(server: tuple[str, int]) -> N
     status, versions = call(server, "GET", "/api/products/sample-basic-t-shirt/versions")
     assert status == 200
     assert [row["version"] for row in versions] == [1]
+
+
+# The owner's build-order tables (2027-01-01, "By build order, correct."): step <- its predecessor steps. A step not
+# listed has none. Written by step number, apart from samples.LINKS (keyed by starter step), so either alone fails here.
+BUILD_ORDER = {
+    "sample-basic-t-shirt": {20: [10], 30: [20], 40: [30], 60: [50], 70: [40, 60], 80: [70], 90: [80], 100: [90],
+                             110: [100], 120: [110], 130: [120], 140: [130], 150: [140], 160: [150], 170: [140],
+                             180: [170], 190: [160, 180]},
+    "sample-placket-t-shirt": {20: [10], 30: [20], 40: [30], 70: [50, 60], 80: [70], 90: [80], 100: [90], 110: [40],
+                               130: [120], 140: [100], 150: [140], 160: [150], 170: [160], 180: [110, 130, 170],
+                               190: [180], 200: [190], 210: [200], 230: [210, 220], 240: [230], 250: [240],
+                               260: [250], 270: [250], 280: [260, 270], 290: [280], 300: [290], 310: [300]},
+}
+
+
+def test_the_samples_link_their_steps_by_build_order_marked_an_estimate(server: tuple[str, int]) -> None:
+    # 19 links over 17 linked steps (2 start alone) in the basic sample; 31 over 26 (5 alone) in the placket sample.
+    for key, links, linked, alone in (("sample-basic-t-shirt", 19, 17, 2), ("sample-placket-t-shirt", 31, 26, 5)):
+        host, port = server
+        connection = http.client.HTTPConnection(host, port, timeout=10)
+        try:
+            connection.request("GET", f"/api/products/{key}/versions/1/file")
+            response = connection.getresponse()
+            text = response.read().decode("utf-8")
+            assert response.status == 200
+        finally:
+            connection.close()
+        file = sequence_file.read_sequence(text)  # the format's own reader: ids exist, no loops
+        ops = file["operations"]
+        step_of = {op["op_id"]: op["step"] for op in ops}
+        position = {op["op_id"]: i for i, op in enumerate(ops)}
+        shown = {op["step"]: [step_of[p] for p in op["predecessors"]] for op in ops if op["predecessors"]}
+        assert shown == BUILD_ORDER[key]
+        assert all(position[p] < position[op["op_id"]] for op in ops for p in op["predecessors"])
+        assert (sum(len(op["predecessors"]) for op in ops), len(shown), len(ops) - len(shown)) == (links, linked, alone)
+        assert ("Step links are an estimate of standard build order; the study gives the operation order and SMV only."
+                in file["sequence"]["note"])
 
 
 def test_the_front_door_offers_the_newest_released_version_and_no_draft_only_product(server: tuple[str, int]) -> None:
