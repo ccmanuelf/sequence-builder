@@ -66,9 +66,10 @@ and scenarios the calculator does not have; that does not mean the calculator is
 With no released product, the front door offers the two sample t-shirts of SPEC D4, loaded in one tap, in
 `backend/app/samples.py`: each study's steps from the starter library's first version, in the study's order, timed by
 estimate as "Add from starter library" adds them, each keeping the study's SMV as its allowed minutes at the default
-allowances, saved as version 1, released, with the study named in the version's note and each step's note. Their
-allowed minutes per piece are 6.8400025 and 16.080015, the studies' 6.840 and 16.08 to their places. The samples are
-kept as backend data, not as files in `format/examples/valid/`: those values are made up to show the format, and ALB-SAM
+allowances, saved as version 1, released, with the study named in the version's note and each step's note. Each
+step's predecessors are the app's estimate of standard garment build order, since the studies give the operation order
+and SMV only, and the version's note says so. Their allowed minutes per piece are 6.8400025 and 16.080015, the
+studies' 6.840 and 16.08 to their places. The samples are kept as backend data, not as files in `format/examples/valid/`: those values are made up to show the format, and ALB-SAM
 keeps an exact copy of every file there. The front door and a version's screen export the version as CSV, XLSX or PDF,
 in `backend/app/exports.py`, with headings in the language on screen (the front door also offers the sequence file as
 JSON): every step with its system or method, basic minutes, allowance factor and allowed minutes, the total per piece,
