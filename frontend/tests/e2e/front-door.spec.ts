@@ -182,3 +182,37 @@ test.describe('releasing at phone width', () => {
     await expect(page.getByTestId('front-steps').locator('tbody tr')).toHaveCount(1)
   })
 })
+
+// "Works with the other apps" at the front door's foot (SPEC › Expectations, the owner's rule of 2027-01-01): each
+// lookup is scoped to its section, since the export links above are links too. A released app links to its public
+// repository in a new tab; a planned one says so and has no link. The Spanish run reloads with the language set first,
+// at a phone's width, with no sideways scroll.
+test('the front door names the other apps, linking the released ones, in English', async ({ page }) => {
+  await page.goto('/')
+  const section = page.getByTestId('works-with')
+  await expect(section.getByRole('heading', { level: 3, name: 'Works with the other apps', exact: true })).toBeVisible()
+  await expect(section.getByRole('link', { name: 'Get ALB-SAM (opens in a new tab)', exact: true }))
+    .toHaveAttribute('href', 'https://github.com/ccmanuelf/alb-sam')
+  await expect(section.getByRole('link', { name: 'Get Embroidery calculator (opens in a new tab)', exact: true }))
+    .toHaveAttribute('target', '_blank')
+  await expect(section.getByRole('link')).toHaveCount(5)
+  const vsm = section.locator('[data-app="vsm"]')
+  await expect(vsm.getByTestId('works-with-planned')).toHaveText('Planned, not released yet')
+  await expect(vsm.getByRole('link')).toHaveCount(0)
+})
+
+test.describe('the other apps at phone width', () => {
+  test.use({ viewport: { width: 390, height: 900 } })
+
+  test('the front door names the other apps in Spanish with no sideways scroll', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('language', 'es'))
+    await page.goto('/')
+    await page.reload()
+    const section = page.getByTestId('works-with')
+    await expect(section.getByRole('heading', { level: 3, name: 'Funciona con las otras aplicaciones', exact: true })).toBeVisible()
+    await expect(section.getByRole('link', { name: 'Obtener ALB-SAM (se abre en una pestaña nueva)', exact: true }))
+      .toHaveAttribute('href', 'https://github.com/ccmanuelf/alb-sam')
+    await expect(section.locator('[data-app="layout"]').getByTestId('works-with-planned')).toHaveText('Planeada, aún sin publicar')
+    expect(await sideways(page)).toBeLessThanOrEqual(0)
+  })
+})

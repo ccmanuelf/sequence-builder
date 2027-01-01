@@ -10,12 +10,14 @@ import { useCan } from '@/lib/session'
 import { showExact } from '@/lib/steps'
 import ExportLinks from '@/screens/ExportLinks.vue'
 import MathView from '@/screens/MathView.vue'
+import WorksWith from '@/screens/WorksWith.vue'
 
 // The front door, the app's first screen, for a line leader (SPEC S1, AC8): pick a released product, then read its
 // allowed minutes per piece, its steps in order with their allowed minutes and its slowest steps marked, with the math
 // one tap away. Only released versions are offered (GET /api/released); with none, it says so and offers the two
 // sample t-shirts, loaded in one tap (POST /api/samples). Every figure is the backend's (api.minutes), shown, never
-// worked out here. The engineer screens are one tap away.
+// worked out here. The engineer screens are one tap away. At its foot, "Works with the other apps" names the other
+// apps of the toolset (WorksWith), whatever is picked.
 const emit = defineEmits<{ products: [] }>()
 
 const { t, locale } = useI18n()
@@ -179,6 +181,8 @@ onMounted(loadReleased)
         <ExportLinks :product-key="row.key" :version="row.version" json />
       </section>
     </template>
+
+    <WorksWith />
   </div>
 </template>
 

@@ -98,6 +98,9 @@ version is refused with a message that names the step; a blank is never read as 
   take formal training, where it suggests checking a coded time against a stopwatch at first (【M】 Dec 26). It
   encourages the reader and points to training; it never says engineers are not needed.
 - Only a PowerUser or Admin releases a version; a Creator saves drafts (【M】 Dec 26).
+- Update, Jan 1, 2027 (【M】): the app suggests the other core apps: *"it would be recommended that each CORE app
+  suggests the user to pull or use the other CORE apps and understand their dependence and precedence. So the user can
+  build their entire toolset."*
 
 ## Goals
 

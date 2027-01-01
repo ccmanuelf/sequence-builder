@@ -459,6 +459,12 @@
         "p1": "La demostración pública corre en un servidor para cualquiera, en modo individual, sin cuentas ni inicio de sesión. Cada visitante trabaja en una copia privada que empieza con las dos secuencias de muestra, liberadas; otros visitantes no la ven, y no se guarda nada. Lo que cargue o escriba se envía al servidor de esta demostración.",
         "p2": "Ahí están desactivados la carga de videos, y con ella los estudios Self-doc y los despieces, el borrador con IA y el modo de equipo. El Revelado de anatomía manual y las exportaciones funcionan; sus imágenes se quedan en su copia.",
         "p3": "Una copia que usted cambió se descarta tras 30 minutos sin uso, y cuando la demostración se reinicia; la página lo dice. Una copia que solo leyó se va tras 2 minutos sin uso, o primero cuando hay 200 copias abiertas, sin perder nada. Cuando las 200 tienen cambios, a un visitante nuevo se le pide intentarlo de nuevo en unos minutos. Una copia guarda como máximo 50 MB. Corra la aplicación en su propia máquina para conservar sus productos."
+      },
+      "worksWith": {
+        "title": "Funciona con las otras aplicaciones",
+        "p1": "El Sequence builder funciona por sí solo y es la primera aplicación de un conjunto de herramientas. \"Funciona con las otras aplicaciones\", al pie de la pantalla de inicio, nombra cada una de las demás: qué agrega, qué archivo traer o llevar y dónde obtenerla.",
+        "p2": "La cadena: ALB-SAM balancea la línea con el archivo JSON de una versión liberada; el VSM builder mapea el flujo de valor desde un balance, o desde un archivo de secuencia si no hay balance; el Layout builder y el Line simulator toman cada uno una secuencia, un balance o un mapa VSM. El VSM builder, el Layout builder y el Line simulator están planeados. Las calculadoras de bordado, consumo de hilo y arneses de tablero son opcionales; sus archivos de traspaso entran por \"Importar de una calculadora\". Ningún archivo de la sala de corte entra aquí.",
+        "p3": "Precedencia: la aplicación que lee un archivo aplica sus propios cálculos desde entonces, así que sus cifras pueden diferir de las de la aplicación que escribió el archivo; ninguna está mal."
       }
     }
   },
@@ -859,5 +865,59 @@
     "full": "La demostración pública está llena en este momento; inténtelo de nuevo en unos minutos.",
     "copyFull": "Su copia de la demostración está llena: una copia guarda como máximo 50 MB y no acepta más cambios. Corra la aplicación en su propia máquina para más.",
     "restarted": "Su copia anterior de la demostración se descartó, así que esta es una nueva con las dos secuencias de muestra. Una copia que usted cambió se descarta tras 30 minutos sin uso, y cuando la demostración se reinicia. Recargue la página para verla."
+  },
+  "worksWith": {
+    "heading": "Funciona con las otras aplicaciones",
+    "lead": "El Sequence builder funciona por sí solo. Es la primera aplicación de un conjunto de herramientas: hace la secuencia que leen las otras. Cada aplicación de abajo agrega una parte; lleve un archivo de una a la siguiente cuando quiera esa parte.",
+    "precedence": "Una vez que trae un archivo, la aplicación que lo lee aplica sus propios cálculos, así que sus cifras pueden diferir de las de la aplicación que escribió el archivo; ninguna está mal.",
+    "group": {
+      "chain": "Aplicaciones que leen el archivo de esta",
+      "calculators": "Calculadoras opcionales"
+    },
+    "get": "Obtener {name}",
+    "getNamed": "Obtener {name} (se abre en una pestaña nueva)",
+    "planned": "Planeada, aún sin publicar",
+    "apps": {
+      "albSam": {
+        "name": "ALB-SAM",
+        "adds": "Balancea la línea: estaciones, operadores, takt y capacidad.",
+        "file": "Llévele el archivo JSON de una versión liberada, en \"Exportar\" en esta pantalla."
+      },
+      "vsm": {
+        "name": "VSM builder",
+        "adds": "Mapea el flujo de valor.",
+        "file": "Lee un balance de ALB-SAM; sin balance, el archivo JSON de esta aplicación."
+      },
+      "layout": {
+        "name": "Layout builder",
+        "adds": "Distribuye la planta.",
+        "file": "Lee el archivo JSON de esta aplicación, un balance de ALB-SAM o un mapa del VSM builder."
+      },
+      "simulator": {
+        "name": "Line simulator",
+        "adds": "Corre la línea en el tiempo.",
+        "file": "Lee el archivo JSON de esta aplicación, un balance de ALB-SAM o un mapa del VSM builder."
+      },
+      "embroidery": {
+        "name": "Calculadora de bordado",
+        "adds": "Minutos de bordado por pieza, y su hilo.",
+        "file": "Traiga su archivo de traspaso a \"Importar de una calculadora\", en \"Editar pasos\"."
+      },
+      "thread": {
+        "name": "Calculadora de consumo de hilo",
+        "adds": "Hilo por pieza, en libras o gramos.",
+        "file": "Traiga su archivo de traspaso a \"Importar de una calculadora\", en \"Editar pasos\"."
+      },
+      "harness": {
+        "name": "Calculadora de arneses de tablero",
+        "adds": "Minutos de trabajo del arnés, con su tolerancia incluida.",
+        "file": "Traiga su archivo de traspaso a \"Importar de una calculadora\", en \"Editar pasos\"."
+      },
+      "cutting": {
+        "name": "Calculadora de sala de corte",
+        "adds": "Cuánto tarda en cortarse un pedido, y la tela a surtir.",
+        "file": "Úsela junto a esta aplicación: esta aplicación no lee ningún archivo de la sala de corte."
+      }
+    }
   }
 }

@@ -108,6 +108,14 @@ describe('the front door', () => {
     expect(host.querySelector('[data-testid="answer-card"]')).toBeNull()
   })
 
+  it('names the other apps at its foot, with no product picked and with none released', async () => {
+    for (const empty of [false, true]) {
+      unmount?.()
+      const { host } = await mountScreen('en', empty)
+      expect(clean(host.querySelector('[data-testid="works-with"] h3'))).toBe('Works with the other apps')
+    }
+  })
+
   it('shows the picked product\'s allowed minutes per piece and its steps in order, the slowest marked', async () => {
     const { host, fetched } = await mountScreen()
     await pick(host, 'tee')
