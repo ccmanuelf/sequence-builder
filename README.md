@@ -112,6 +112,21 @@ not use, and the backend refuses it anyway. The engineer position, off by defaul
 the engineer beside the supervisor as a Self-doc study's owner (SPEC S4); it changes no permission. The public demo
 stays in solo mode and refuses signing in and every account route (*The public demo*, below). Accounts and sessions stay in the local database: nothing about them leaves the machine.
 
+## Works with the other apps
+
+The Sequence builder works on its own; it is the first app of a toolset, and the front door's "Works with the other
+apps" names the others (`frontend/src/screens/WorksWith.vue`, the list in `frontend/src/lib/coreApps.ts`): what each
+adds, which file to bring or take, and where to get it. The chain: [ALB-SAM](https://github.com/ccmanuelf/alb-sam)
+balances the line from a released version's sequence file; the VSM builder maps the value stream from ALB-SAM's
+balance, or from a sequence file when there is no balance; the Layout builder and the Line simulator each take a
+sequence, a balance or a VSM map. The VSM builder, the Layout builder and the Line simulator are planned, not
+released, so the app shows them with no link. The
+embroidery, thread consumption and panel harness calculators are optional add-ons whose hand-off files come in through
+"Import from a calculator"; the Sequence builder reads no file of the
+[cutting room](https://github.com/ccmanuelf/cutting-room-calculator) calculator. Precedence: the app that reads a file
+applies its own math from then on, so its figures may differ from those of the app that wrote the file; neither is
+wrong.
+
 ## The sequence file
 
 One JSON file holds one saved version of one product's sequence. The Sequence builder writes it and
@@ -453,6 +468,19 @@ npm run build
 cd ../backend
 SEQUENCE_BUILDER_DEMO=1 .venv/bin/python -m uvicorn --factory app.main:create_app --host 0.0.0.0 --port "$PORT" --workers 1
 ```
+
+El Sequence builder funciona por sí solo; es la primera aplicación de un conjunto de herramientas, y "Funciona con las
+otras aplicaciones", al pie de la pantalla de inicio, nombra las demás: qué agrega cada una, qué archivo traer o llevar
+y dónde obtenerla. La cadena: [ALB-SAM](https://github.com/ccmanuelf/alb-sam) balancea la línea con el archivo de
+secuencia de una versión liberada; el VSM builder mapea el flujo de valor desde el balance de ALB-SAM, o desde un
+archivo de secuencia si no hay balance; el Layout builder y el Line simulator toman cada uno una secuencia, un balance o
+un mapa VSM. El VSM builder, el Layout builder y el Line simulator están planeados, sin publicar, así que la
+aplicación los muestra sin enlace. Las calculadoras de
+bordado, consumo de hilo y arneses de tablero son complementos opcionales cuyos archivos de traspaso entran por
+"Importar de una calculadora"; el Sequence builder no lee ningún archivo de la calculadora de
+[sala de corte](https://github.com/ccmanuelf/cutting-room-calculator). Precedencia: la aplicación que lee un archivo
+aplica sus propios cálculos desde entonces, así que sus cifras pueden diferir de las de la aplicación que escribió el
+archivo; ninguna está mal.
 
 Qué hará y cómo se revisa está en [`SPEC.md`](SPEC.md) (en inglés).
 

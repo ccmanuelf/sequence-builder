@@ -151,12 +151,22 @@ describe.each(Object.entries(languages))('the guide\'s Anatomy reveal section, i
   })
 })
 
+// The other apps' section names the front door's "Works with the other apps" and the import button in quotes, by their own
+// labels, so renaming one alone fails here. It works nothing out, so it has no worked example.
+describe.each(Object.entries(languages))('the guide\'s other apps section, in %s', (_locale, messages) => {
+  it('quotes the labels the page shows', () => {
+    const section = messages.guide.sections.worksWith
+    const quoted = [section.p1, section.p2, section.p3].flatMap(text => [...text.matchAll(/"([^"]+)"/g)].map(match => match[1]))
+    expect(quoted).toEqual([messages.worksWith.heading, messages.imports.heading])
+  })
+})
+
 describe('the guide\'s sections', () => {
   it('are the same in both languages, in the same order, each with a title and at least one paragraph', () => {
     const enSections = sectionsOf(en)
     const esSections = sectionsOf(es)
     expect(Object.keys(esSections)).toEqual(Object.keys(enSections))
-    expect(Object.keys(enSections)).toEqual(['frontDoor', 'versions', 'editor', 'download', 'exports', 'allowances', 'timeSystems', 'gsd', 'mostModapts', 'lists', 'imports', 'selfDoc', 'teardown', 'anatomy', 'team', 'demo'])
+    expect(Object.keys(enSections)).toEqual(['frontDoor', 'versions', 'editor', 'download', 'exports', 'allowances', 'timeSystems', 'gsd', 'mostModapts', 'lists', 'imports', 'selfDoc', 'teardown', 'anatomy', 'team', 'demo', 'worksWith'])
     for (const id of Object.keys(enSections)) {
       expect(Object.keys(esSections[id]!), id).toEqual(Object.keys(enSections[id]!))
       expect(Object.keys(enSections[id]!).filter(key => /^p\d+$/.test(key)).length, id).toBeGreaterThan(0)
@@ -164,9 +174,10 @@ describe('the guide\'s sections', () => {
   })
 
   // Wherever a calculation is involved, the section works an example (CLAUDE.md › User Guide). These sections' features
-  // work nothing out (versions, a file's download, team mode and roles, the public demo), so they hold no worked example.
+  // work nothing out (versions, a file's download, team mode and roles, the public demo, the other apps), so they hold
+  // no worked example.
   it('give a worked example in each section but those whose feature works nothing out', () => {
-    const noCalculation = ['versions', 'download', 'team', 'demo']
+    const noCalculation = ['versions', 'download', 'team', 'demo', 'worksWith']
     for (const [id, section] of Object.entries(sectionsOf(en))) {
       const examples = Object.keys(section).filter(key => key.startsWith('example'))
       if (noCalculation.includes(id))

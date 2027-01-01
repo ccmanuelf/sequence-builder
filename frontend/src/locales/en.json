@@ -459,6 +459,12 @@
         "p1": "The public demo runs on a server for anyone, in solo mode, with no accounts or sign-in. Each visitor works on a private copy that starts with the two sample sequences, released; other visitors don't see it, and nothing is kept. What you load or type goes to this demo's server.",
         "p2": "Video upload, and with it Self-doc studies and teardowns, the AI draft and team mode are off there. The manual Anatomy reveal and exports work; its pictures stay in your copy.",
         "p3": "A copy you changed is discarded after 30 minutes without use, and when the demo restarts; the page says so. A copy you only read goes after 2 minutes without use, or first when 200 copies are open, losing nothing. When all 200 hold changes, a new visitor is asked to try again in a few minutes. A copy holds at most 50 MB. Run the app on your own machine to keep your products."
+      },
+      "worksWith": {
+        "title": "Works with the other apps",
+        "p1": "The Sequence builder works on its own and is the first app of a toolset. \"Works with the other apps\", at the front door's foot, names each other app: what it adds, which file to bring or take, and where to get it.",
+        "p2": "The chain: ALB-SAM balances the line from a released version's JSON file; the VSM builder maps the value stream from a balance, or from a sequence file with no balance; the Layout builder and the Line simulator each take a sequence, a balance or a VSM map. The VSM builder, Layout builder and Line simulator are planned. The embroidery, thread consumption and panel harness calculators are optional; their hand-off files come in through \"Import from a calculator\". No cutting room file comes in.",
+        "p3": "Precedence: the app that reads a file applies its own math from then on, so its figures may differ from the app that wrote the file; neither is wrong."
       }
     }
   },
@@ -859,5 +865,59 @@
     "full": "The public demo is full right now; try again in a few minutes.",
     "copyFull": "Your copy of the demo is full: a copy holds at most 50 MB, and takes no more changes. Run the app on your own machine for more.",
     "restarted": "Your earlier copy of the demo was discarded, so this is a fresh one with the two sample sequences. A copy you changed is discarded after 30 minutes without use, and when the demo restarts. Reload the page to see it."
+  },
+  "worksWith": {
+    "heading": "Works with the other apps",
+    "lead": "The Sequence builder works on its own. It is the first app of a toolset: it makes the sequence the other apps read. Each app below adds one part; bring a file from one app to the next when you want that part.",
+    "precedence": "Once a file is brought in, the app that reads it applies its own math, so its figures may differ from the app that wrote the file; neither is wrong.",
+    "group": {
+      "chain": "Apps that read this app's file",
+      "calculators": "Optional calculators"
+    },
+    "get": "Get {name}",
+    "getNamed": "Get {name} (opens in a new tab)",
+    "planned": "Planned, not released yet",
+    "apps": {
+      "albSam": {
+        "name": "ALB-SAM",
+        "adds": "Balances the line: stations, operators, takt and capacity.",
+        "file": "Take it a released version's JSON file, under \"Export\" on this screen."
+      },
+      "vsm": {
+        "name": "VSM builder",
+        "adds": "Maps the value stream.",
+        "file": "Reads a balance from ALB-SAM; with no balance, this app's JSON file."
+      },
+      "layout": {
+        "name": "Layout builder",
+        "adds": "Lays out the floor.",
+        "file": "Reads this app's JSON file, a balance from ALB-SAM or a map from the VSM builder."
+      },
+      "simulator": {
+        "name": "Line simulator",
+        "adds": "Runs the line over time.",
+        "file": "Reads this app's JSON file, a balance from ALB-SAM or a map from the VSM builder."
+      },
+      "embroidery": {
+        "name": "Embroidery calculator",
+        "adds": "Embroidery minutes per piece, and the thread for them.",
+        "file": "Bring its hand-off file to \"Import from a calculator\", under \"Edit steps\"."
+      },
+      "thread": {
+        "name": "Thread consumption calculator",
+        "adds": "Thread per piece, in pounds or grams.",
+        "file": "Bring its hand-off file to \"Import from a calculator\", under \"Edit steps\"."
+      },
+      "harness": {
+        "name": "Panel harness calculator",
+        "adds": "Harness work minutes, its allowance included.",
+        "file": "Bring its hand-off file to \"Import from a calculator\", under \"Edit steps\"."
+      },
+      "cutting": {
+        "name": "Cutting room calculator",
+        "adds": "How long an order takes to cut, and the fabric to pull.",
+        "file": "Use it beside this app: this app reads no cutting room file."
+      }
+    }
   }
 }
