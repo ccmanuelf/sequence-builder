@@ -112,6 +112,10 @@ BUILD_ORDER = {
 
 
 def test_the_samples_link_their_steps_by_build_order_marked_an_estimate(server: tuple[str, int]) -> None:
+    # Load the samples first, so this test stands alone (a second load changes nothing).
+    status, answer = call(server, "POST", "/api/samples")
+    assert (status, sorted(answer["loaded"] + answer["present"])) in (
+        (201, ["sample-basic-t-shirt", "sample-placket-t-shirt"]), (200, ["sample-basic-t-shirt", "sample-placket-t-shirt"]))
     # 19 links over 17 linked steps (2 start alone) in the basic sample; 31 over 26 (5 alone) in the placket sample.
     for key, links, linked, alone in (("sample-basic-t-shirt", 19, 17, 2), ("sample-placket-t-shirt", 31, 26, 5)):
         host, port = server
@@ -168,6 +172,9 @@ def test_a_tie_at_the_cut_marks_every_step_in_it(server: tuple[str, int]) -> Non
 
 
 def test_the_basic_samples_slowest_steps_are_its_three_largest_smvs(server: tuple[str, int]) -> None:
+    status, answer = call(server, "POST", "/api/samples")
+    assert (status, sorted(answer["loaded"] + answer["present"])) in (
+        (201, ["sample-basic-t-shirt", "sample-placket-t-shirt"]), (200, ["sample-basic-t-shirt", "sample-placket-t-shirt"]))
     status, minutes = call(server, "GET", "/api/products/sample-basic-t-shirt/versions/1/minutes")
     assert status == 200
     # Sew the side seams 0.764, attach the neck rib 0.523, join sleeves to the body 0.470 (the study's SMVs).
